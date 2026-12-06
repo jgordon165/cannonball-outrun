@@ -11,7 +11,7 @@
 #include <iostream>
 #include <fstream>
 #include <cstddef>       // for std::size_t
-#include <boost/crc.hpp> // CRC Checking via Boost library.
+#include "utils.hpp"   // CRC-32
 #include <unordered_map>
 
 #include "stdint.hpp"
@@ -86,14 +86,13 @@ int RomLoader::load_rom(const char* filename, const int offset, const int length
     src.read(buffer, length);
 
     // Check CRC on file
-    boost::crc_32_type result;
-    result.process_bytes(buffer, (size_t) src.gcount());
+    const uint32_t checksum = Utils::crc32((const uint8_t*) buffer, (size_t) src.gcount());
 
-    if (expected_crc != result.checksum())
+    if ((uint32_t) expected_crc != checksum)
     {
         if (verbose) 
         std::cout << std::hex << 
-            filename << " has incorrect checksum.\nExpected: " << expected_crc << " Found: " << result.checksum() << std::endl;
+            filename << " has incorrect checksum.\nExpected: " << expected_crc << " Found: " << checksum << std::endl;
 
         return 1;
     }
@@ -143,11 +142,10 @@ int RomLoader::create_map()
         src.read(buffer, length);
 
         // Check CRC on file
-        boost::crc_32_type result;
-        result.process_bytes(buffer, (size_t)src.gcount());
+        const uint32_t checksum = Utils::crc32((const uint8_t*) buffer, (size_t)src.gcount());
 
         // Insert file into MAP between CRC and filename
-        map.insert({ result.checksum(), file });
+        map.insert({ checksum, file });
         delete[] buffer;
         src.close();
     }

@@ -51,6 +51,9 @@ public:
     void queue_sound(uint8_t snd);
     void queue_clear();
 
+    // The SegaPCM chip's RAM (0x100 bytes), for tests that drive the chip directly
+    uint8_t* get_pcm_ram() { return pcm_ram; }
+
 private:
     // 4 MHz
     static const uint32_t SOUND_CLOCK = 4000000;

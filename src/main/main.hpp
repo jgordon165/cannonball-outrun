@@ -1,7 +1,11 @@
 #pragma once
 
 #include "globals.hpp"
+#ifdef CANNONBALL_PORT
+#include "port/audio.hpp"
+#else
 #include "sdl2/audio.hpp"
+#endif
 
 namespace cannonball
 {

@@ -15,7 +15,11 @@
 ***************************************************************************/
 
 #include "cabdiag.hpp"
+#ifdef CANNONBALL_PORT
+#include "port/input.hpp"
+#else
 #include "sdl2/input.hpp"
+#endif
 
 #include "utils.hpp"
 #include "../video.hpp"

@@ -16,7 +16,9 @@ Chris White (Project Creator).
 Getting Started
 ---------------
 
-CannonBall is coded in C++ and makes use of the SDL 2 and Boost libraries. 
+CannonBall is coded in C++ and makes use of the SDL 2 library. (This fork no longer needs Boost: `src/main/frontend/ptree.hpp` reads and writes the same config.xml.)
+
+**Xbox 360:** this fork adds an Xbox 360 port, built with xsdk, plus big-endian tests run under qemu. See [platform/xbox360/README.md](platform/xbox360/README.md).
 
 CannonBall has been successfully built for Windows, Mac OS X, Linux, Open Pandora and the Raspberry Pi.
 
@@ -26,7 +28,7 @@ I have recently deprecated support for SDL 1, to focus on SDL 2. But feel free t
 
 * Install your favourite C++11 environment (e.g. GCC, Visual Studio, Xcode, MingGW etc.)
 * Install [CMake](http://www.cmake.org/). This generates your platform and compiler build files. 
-* Extract the [Boost Library](http://www.boost.org/) somewhere, for example: c:\coding\lib\boost_1_74_0  Note that Boost does not need to be compiled, as only the header libraries are used. This keeps things nice and lightweight.
+* (No longer needed in this fork: Boost.)
 * Extract the [SDL Development Library](https://www.libsdl.org/download-2.0.php) somewhere, for example: c:\coding\lib\SDL2-2.0.12
 * Read the SDL documentation & build the SDL Library for your system.
 * Windows only: I needed to copy cannonball/cmake/windows_copy_to_sdl2_lib_directory/sdl2-config.cmake to c:\coding\lib\SDL2-2.0.12

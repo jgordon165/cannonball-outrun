@@ -1,0 +1,61 @@
+# -----------------------------------------------------------------------------
+# The engine without SDL (CANNONBALL_PORT) and its tests, for the PC and, with
+# -DCMAKE_TOOLCHAIN_FILE=tests/cmake/ppc-linux-qemu.cmake, for big-endian
+# PowerPC under qemu: the Xbox 360's byte order (platform/xbox360/README.md).
+#
+#   cmake -S tests -B build/le -G Ninja && cmake --build build/le && ctest --test-dir build/le
+#
+#   test_endian_parity   ROM-free: video, sound chips, sound driver, ROM reads; the same hash on both byte orders
+#   test_ptree           config.xml and the hiscore files through frontend/ptree.hpp
+#   cbrun                the whole game, headless, with your ROM set (roms/), frame and sound hashes
+# -----------------------------------------------------------------------------
+cmake_minimum_required(VERSION 3.16)
+project(cannonball_tests LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+# Rounding the same on every host: no fused multiply-add (PowerPC GCC contracts by default).
+add_compile_options(-ffp-contract=off -fno-fast-math)
+option(CANNONBALL_SANITIZE "Address and undefined-behaviour sanitizers (PC only)" OFF)
+if(CANNONBALL_SANITIZE)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
+get_filename_component(CANNONBALL_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+set(main_cpp_base "${CANNONBALL_ROOT}/src/main")
+include("${CANNONBALL_ROOT}/cmake/sources.cmake")
+
+add_library(cannonball_engine STATIC ${src_engine_all}
+    "${main_cpp_base}/port/input.cpp"
+    "${main_cpp_base}/port/audio.cpp"
+    "${main_cpp_base}/port/render.cpp")
+target_include_directories(cannonball_engine PUBLIC "${main_cpp_base}")
+target_compile_definitions(cannonball_engine PUBLIC CANNONBALL_PORT CANNONBALL_NO_KEYBOARD)
+target_compile_options(cannonball_engine PRIVATE -w)
+
+add_library(cannonball_null STATIC port_null.cpp)
+target_link_libraries(cannonball_null PUBLIC cannonball_engine)
+
+add_executable(test_endian_parity test_endian_parity.cpp)
+target_link_libraries(test_endian_parity PRIVATE cannonball_null)
+
+add_executable(test_ptree test_ptree.cpp)
+target_include_directories(test_ptree PRIVATE "${main_cpp_base}")
+target_compile_definitions(test_ptree PRIVATE CANNONBALL_RES="${CANNONBALL_ROOT}/res")
+
+add_executable(cbrun cbrun.cpp "${main_cpp_base}/port/engine.cpp")
+target_link_libraries(cbrun PRIVATE cannonball_null)
+
+enable_testing()
+add_test(NAME endian_parity COMMAND test_endian_parity)
+add_test(NAME ptree COMMAND test_ptree WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+# The Xbox 360 frontend's console-free parts
+add_executable(test_xbox360_frontend test_xbox360_frontend.cpp)
+target_include_directories(test_xbox360_frontend PRIVATE "${CANNONBALL_ROOT}/platform/xbox360")
+target_link_libraries(test_xbox360_frontend PRIVATE cannonball_null)
+add_test(NAME xbox360_frontend COMMAND test_xbox360_frontend)

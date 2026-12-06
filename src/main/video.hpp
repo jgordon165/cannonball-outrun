@@ -25,7 +25,12 @@ namespace shadow
 };
 
 class hwsprites;
+#ifdef CANNONBALL_PORT
+class Render;
+typedef Render RenderBase;
+#else
 class RenderBase;
+#endif
 struct video_settings_t;
 
 class Video

@@ -7,7 +7,7 @@
 ***************************************************************************/
 
 // Boost string prediction
-#include <boost/algorithm/string/predicate.hpp>
+#include "../utils.hpp"
 
 #include "main.hpp"
 #include "menu.hpp"
@@ -162,7 +162,9 @@ void Menu::populate_controls()
 
     menu_controls.push_back(ENTRY_GEAR);
     if (input.gamepad) menu_controls.push_back(ENTRY_CONFIGUREGP);
+#ifndef CANNONBALL_NO_KEYBOARD
     menu_controls.push_back(ENTRY_REDEFKEY);
+#endif
     menu_controls.push_back(ENTRY_DSTEER);
     menu_controls.push_back(ENTRY_DPEDAL);
     menu_controls.push_back(ENTRY_BACK);
@@ -431,7 +433,7 @@ void Menu::draw_text(std::string s)
     ohud.blit_text_new(x, y, s.c_str(), ohud.GREEN);
 }
 
-#define SELECTED(string) boost::starts_with(OPTION, string)
+#define SELECTED(string) Utils::starts_with(OPTION, string)
 
 void Menu::tick_menu()
 {

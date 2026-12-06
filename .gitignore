@@ -265,3 +265,9 @@ pip-log.txt
 .DS_Store
 old_version
 
+
+#################
+## Xbox 360 build (scripts/setup_xsdk.py, scripts/build_xbox360.py)
+#################
+
+extern/

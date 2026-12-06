@@ -8,11 +8,9 @@
     See license.txt for more details.
 ***************************************************************************/
 
-// see: http://www.boost.org/doc/libs/1_52_0/doc/html/boost_propertytree/tutorial.html
-#include <boost/property_tree/ptree.hpp>
-#include <boost/property_tree/xml_parser.hpp>
-// Boost string prediction
-#include <boost/algorithm/string/predicate.hpp>
+// A small property tree with Boost's config.xml format (frontend/ptree.hpp)
+#include "ptree.hpp"
+#include <algorithm>
 #include <iostream>
 
 #include "main.hpp"
@@ -24,13 +22,6 @@
 #include "engine/outils.hpp"
 #include "engine/audio/osoundint.hpp"
 
-// api change in boost 1.56
-#include <boost/version.hpp>
-#if (BOOST_VERSION >= 105600)
-typedef boost::property_tree::xml_writer_settings<std::string> xml_writer_settings;
-#else
-typedef boost::property_tree::xml_writer_settings<char> xml_writer_settings;
-#endif
 
 Config config;
 
@@ -66,7 +57,7 @@ void Config::set_config_file(const std::string& file)
     data.cfg_file = file;
 }
 
-using boost::property_tree::ptree;
+using cbxml::ptree;
 ptree pt_config;
 
 void Config::load()
@@ -77,7 +68,7 @@ void Config::load()
     // is thrown.
     try
     {
-        read_xml(data.cfg_file, pt_config, boost::property_tree::xml_parser::trim_whitespace);
+        cbxml::read_xml(data.cfg_file, pt_config);
     }
     catch (std::exception &e)
     {
@@ -135,15 +126,15 @@ void Config::load()
     for (int i = 0;; i++)
     {
         std::string xmltag = "sound.custom_music.track" + Utils::to_string(i + 1);
-        boost::optional<int> tag = pt_config.get_optional<int>(xmltag  + ".<xmlattr>.enabled");
-        if (!tag.is_initialized()) break;
+        std::optional<int> tag = pt_config.get_optional<int>(xmltag  + ".<xmlattr>.enabled");
+        if (!tag.has_value()) break;
         if (tag.value() == 1)
         {
             music_t music;
             music.filename = pt_config.get(xmltag + ".filename", "track"+Utils::to_string(i+1)+".wav");
             music.title    = pt_config.get(xmltag + ".title", "TRACK " +Utils::to_string(i+1));
             std::transform(music.title.begin(), music.title.end(), music.title.begin(), ::toupper); // Convert title to uppercase
-            music.type     = boost::ends_with(music.filename, ".wav") ? music_t::IS_WAV : music_t::IS_YM_EXT;
+            music.type     = Utils::ends_with(music.filename, ".wav") ? music_t::IS_WAV : music_t::IS_YM_EXT;
             music.cmd      = sound::MUSIC_CUSTOM;
             sound.music.push_back(music);
         }
@@ -342,7 +333,7 @@ bool Config::save()
 
     try
     {
-        write_xml(data.cfg_file, pt_config, std::locale(), xml_writer_settings('\t', 1)); // Tab space 1
+        cbxml::write_xml(data.cfg_file, pt_config);
     }
     catch (std::exception &e)
     {
@@ -366,7 +357,7 @@ void Config::load_scores(bool original_mode)
 
     try
     {
-        read_xml(filename , pt, boost::property_tree::xml_parser::trim_whitespace);
+        cbxml::read_xml(filename , pt);
     }
     catch (std::exception &e)
     {
@@ -424,7 +415,7 @@ void Config::save_scores(bool original_mode)
     
     try
     {
-        write_xml(filename, pt, std::locale(), xml_writer_settings('\t', 1)); // Tab space 1
+        cbxml::write_xml(filename, pt);
     }
     catch (std::exception &e)
     {
@@ -442,7 +433,7 @@ void Config::load_tiletrial_scores()
 
     try
     {
-        read_xml(engine.jap ? config.data.file_ttrial_jap : config.data.file_ttrial, pt, boost::property_tree::xml_parser::trim_whitespace);
+        cbxml::read_xml(engine.jap ? config.data.file_ttrial_jap : config.data.file_ttrial, pt);
     }
     catch (std::exception &e)
     {
@@ -473,7 +464,7 @@ void Config::save_tiletrial_scores()
 
     try
     {
-        write_xml(engine.jap ? config.data.file_ttrial_jap : config.data.file_ttrial, pt, std::locale(), xml_writer_settings('\t', 1)); // Tab space 1
+        cbxml::write_xml(engine.jap ? config.data.file_ttrial_jap : config.data.file_ttrial, pt);
     }
     catch (std::exception &e)
     {

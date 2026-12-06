@@ -10,7 +10,11 @@
 
 #pragma once
 
+#ifdef CANNONBALL_PORT
+#include "port/input.hpp"
+#else
 #include "sdl2/input.hpp"
+#endif
 #include "outrun.hpp"
 
 class OInputs

@@ -6,7 +6,11 @@
     See license.txt for more details.
 ***************************************************************************/
 
+#ifdef CANNONBALL_PORT
+#include "port/input.hpp"
+#else
 #include "sdl2/input.hpp"
+#endif
 
 #include "frontend/ttrial.hpp"
 

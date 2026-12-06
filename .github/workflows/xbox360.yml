@@ -1,0 +1,134 @@
+name: Xbox 360 build
+# platform/xbox360/README.md, "CI":
+#   big-endian   the engine's ROM-free tests on the PC and as big-endian PowerPC under qemu (the console's byte
+#                order), which must print the same hashes; the frontend's controller mapping and audio queue
+#   xex          xsdk and its toolchain (cached), then default.xex, packaged and uploaded as an artifact. It holds
+#                no ROM data: players add their own ROM files on the console.
+#   rom-parity   only when OUTRUN_ROMS_REPO is set (see xbox360-release.yml): the whole game, headless, with your
+#                ROM set, on both byte orders; frames and sound must match
+on:
+  push:
+    paths: ['platform/xbox360/**', 'src/**', 'cmake/**', 'tests/**', 'res/**', 'scripts/setup_xsdk.py',
+            'scripts/build_xbox360.py', '.github/workflows/xbox360.yml']
+  pull_request:
+    paths: ['platform/xbox360/**', 'src/**', 'cmake/**', 'tests/**', 'res/**', 'scripts/setup_xsdk.py',
+            'scripts/build_xbox360.py', '.github/workflows/xbox360.yml']
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      OUTRUN_ROMS_TOKEN:
+        required: false
+permissions:
+  contents: read
+jobs:
+  big-endian:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Host tools and the PowerPC cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-powerpc-linux-gnu qemu-user-static
+      - name: Build the engine and its tests for the PC and for big-endian PowerPC
+        run: |
+          cmake -S tests -B build/le -G Ninja
+          cmake --build build/le
+          cmake -S tests -B build/be -G Ninja -DCMAKE_TOOLCHAIN_FILE=tests/cmake/ppc-linux-qemu.cmake
+          cmake --build build/be
+      - name: The same results on both byte orders
+        run: |
+          build/le/test_endian_parity > le.txt
+          qemu-ppc-static build/be/test_endian_parity > be.txt
+          cat be.txt
+          diff le.txt be.txt
+      - name: Every test on both byte orders
+        run: |
+          ctest --test-dir build/le --output-on-failure
+          ctest --test-dir build/be --output-on-failure
+      - name: Sanitizers (PC)
+        run: |
+          cmake -S tests -B build/asan -G Ninja -DCANNONBALL_SANITIZE=ON
+          cmake --build build/asan
+          ctest --test-dir build/asan --output-on-failure
+
+  xex:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      XSDK_TOOLCHAIN: /home/runner/xsdk-gcc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ninja-build cmake python3 curl xz-utils bzip2 texinfo bison flex \
+            libgmp-dev libmpfr-dev libmpc-dev glslang-tools
+      - name: The xsdk toolchain (cached per xsdk pin; building it takes about an hour)
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/xsdk-gcc
+          key: xsdk-gcc-${{ runner.os }}-${{ hashFiles('scripts/setup_xsdk.py') }}
+      - name: xsdk and its toolchain
+        run: python3 scripts/setup_xsdk.py --jobs 4
+      - name: Build and package default.xex
+        run: python3 scripts/build_xbox360.py --package --version "0.0.${{ github.run_number }}.0" --jobs 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cannonball-xbox360
+          path: build/xbox360/package/Cannonball
+          if-no-files-found: error
+
+  rom-parity:
+    runs-on: ubuntu-24.04
+    if: ${{ vars.OUTRUN_ROMS_REPO != '' }}
+    env:
+      ROMS_REPO: ${{ vars.OUTRUN_ROMS_REPO }}
+    steps:
+      - name: The ROM repository is private
+        env:
+          GH_TOKEN: ${{ secrets.OUTRUN_ROMS_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::OUTRUN_ROMS_TOKEN is not set"; exit 1; fi
+          private=$(gh api "repos/$ROMS_REPO" --jq .private)
+          if [ "$private" != true ]; then echo "::error::$ROMS_REPO is not private: keep ROMs in a private repository"; exit 1; fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Your ROM set
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.OUTRUN_ROMS_REPO }}
+          token: ${{ secrets.OUTRUN_ROMS_TOKEN }}
+          path: rom-source
+          persist-credentials: false
+      - name: Put it where the runs look (roms/, git-ignored)
+        run: |
+          mkdir -p roms
+          # Loose files, or zips (MAME's outrun.zip) unpacked: the engine finds them by CRC
+          find rom-source -path rom-source/.git -prune -o -type f -name '*.zip' -print -exec unzip -o -q -j {} -d roms \;
+          find rom-source -path rom-source/.git -prune -o -type f ! -name '*.zip' ! -name '*.md' -exec cp {} roms/ \;
+          rm -rf rom-source
+          ls roms | head -50
+      - name: Host tools and the PowerPC cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-powerpc-linux-gnu qemu-user-static
+      - name: Build cbrun for both byte orders
+        run: |
+          cmake -S tests -B build/le -G Ninja && cmake --build build/le --target cbrun
+          cmake -S tests -B build/be -G Ninja -DCMAKE_TOOLCHAIN_FILE=tests/cmake/ppc-linux-qemu.cmake
+          cmake --build build/be --target cbrun
+      - name: Attract mode and a race, the same frames and sound on both
+        run: |
+          sed -e 's#<savepath>./</savepath>#<savepath>build/</savepath>#' platform/xbox360/config.xml > build/cbrun.xml
+          build/le/cbrun --config build/cbrun.xml --frames 3600 > le.txt
+          qemu-ppc-static build/be/cbrun --config build/cbrun.xml --frames 3600 > be.txt
+          tail -3 be.txt
+          diff le.txt be.txt
+      - name: Remove the ROMs
+        if: always()
+        run: rm -rf roms build
