@@ -35,7 +35,7 @@ jobs:
         run: |
           cmake -S tests -B build/le -G Ninja
           cmake --build build/le
-          cmake -S tests -B build/be -G Ninja -DCMAKE_TOOLCHAIN_FILE=tests/cmake/ppc-linux-qemu.cmake
+          cmake -S tests -B build/be -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/tests/cmake/ppc-linux-qemu.cmake"
           cmake --build build/be
       - name: The same results on both byte orders
         run: |
@@ -120,7 +120,7 @@ jobs:
       - name: Build cbrun for both byte orders
         run: |
           cmake -S tests -B build/le -G Ninja && cmake --build build/le --target cbrun
-          cmake -S tests -B build/be -G Ninja -DCMAKE_TOOLCHAIN_FILE=tests/cmake/ppc-linux-qemu.cmake
+          cmake -S tests -B build/be -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/tests/cmake/ppc-linux-qemu.cmake"
           cmake --build build/be --target cbrun
       - name: Attract mode and a race, the same frames and sound on both
         run: |

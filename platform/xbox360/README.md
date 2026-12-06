@@ -82,7 +82,7 @@ Tests:
 
 ```sh
 cmake -S tests -B build/le -G Ninja && cmake --build build/le && ctest --test-dir build/le
-cmake -S tests -B build/be -G Ninja -DCMAKE_TOOLCHAIN_FILE=tests/cmake/ppc-linux-qemu.cmake && cmake --build build/be
+cmake -S tests -B build/be -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/tests/cmake/ppc-linux-qemu.cmake" && cmake --build build/be
 ctest --test-dir build/be
 ```
 

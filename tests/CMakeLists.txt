@@ -1,6 +1,6 @@
 # -----------------------------------------------------------------------------
 # The engine without SDL (CANNONBALL_PORT) and its tests, for the PC and, with
-# -DCMAKE_TOOLCHAIN_FILE=tests/cmake/ppc-linux-qemu.cmake, for big-endian
+# -DCMAKE_TOOLCHAIN_FILE="$PWD/tests/cmake/ppc-linux-qemu.cmake", for big-endian
 # PowerPC under qemu: the Xbox 360's byte order (platform/xbox360/README.md).
 #
 #   cmake -S tests -B build/le -G Ninja && cmake --build build/le && ctest --test-dir build/le
