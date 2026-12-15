@@ -172,6 +172,40 @@ int main(int, char**)
     car->zoom = 0x40;                                 // the crash's zoom out scales the vehicle too
     CHECK(ocarselect.filter(car) && car->zoom == OTraffic::scale_zoom(4, 0x40));
 
+    // The crash sequence draws its own copy of the car (OCrash's sprite, SPRITE_CRASH) with the Ferrari's crash
+    // frames: it must be the vehicle too, turning as the crash frames change, and its passengers hidden
+    {
+        oentry* wreck = ocrash.spr_ferrari;
+        CHECK(wreck != nullptr && wreck != car);
+        CHECK(!ocarselect.filter(ocrash.spr_pass1));
+        CHECK(!ocarselect.filter(ocrash.spr_pass2s));
+        ocrash.crash_state = 2;
+        uint32_t views[6];
+        for (int i = 0; i < 6; i++)
+        {
+            wreck->addr = 0x00D00000u + i;   // a Ferrari crash frame
+            wreck->zoom = 0x80 - i * 8;      // the crash's own zoom
+            wreck->pal_src = oferrari.ferrari_pal;
+            CHECK(ocarselect.filter(wreck));
+            CHECK(((wreck->addr >> 8) & 0xFF) == 3 && (wreck->addr & 0xFFFF0000u) == 0x00F00000u);
+            CHECK(wreck->zoom == OTraffic::scale_zoom(4, (0x80 - i * 8) > 0x7F ? 0x7F : (0x80 - i * 8)));
+            CHECK(wreck->pal_src == 0x42);
+            views[i] = wreck->addr | ((wreck->control & OSprites::HFLIP) ? 0x80000000u : 0);
+        }
+        for (int i = 1; i < 6; i++) CHECK(views[i] != views[i - 1]);
+        // The same frame next tick (the crash code sets it again): the same view, the vehicle's palette kept
+        const uint32_t view = wreck->addr;
+        wreck->pal_src = oferrari.ferrari_pal;
+        CHECK(ocarselect.filter(wreck) && wreck->addr == view && wreck->pal_src == 0x42);
+        ocrash.crash_state = 0;
+        // Driving the Ferrari: the crash sprite is left alone
+        ocarselect.choose(0, 0);
+        wreck->addr = 0x00D00042u;
+        CHECK(ocarselect.filter(wreck) && wreck->addr == 0x00D00042u);
+        CHECK(ocarselect.filter(ocrash.spr_pass1));
+        ocarselect.choose(2, 1);
+    }
+
     // Choosing with the controls (the wheel centred: off centre reads as held steering)
     oinputs.input_steering = 0x80; // OInputs::STEERING_CENTRE
     config.engine.player_car = 1;

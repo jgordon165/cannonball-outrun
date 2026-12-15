@@ -44,10 +44,8 @@ OCarSelect::OCarSelect()
     count = 1;
     car = colour = 0;
     ticks = 0;
-    our_addr = last_foreign = 0;
-    our_zoom = 0;
-    our_pal = 0;
-    spin = 0;
+    std::memset(&player, 0, sizeof(player));
+    std::memset(&crash, 0, sizeof(crash));
     std::memset(list, 0, sizeof(list));
 }
 
@@ -101,7 +99,8 @@ void OCarSelect::choose(int vehicle, int c)
     config.engine.player_car = car;
     config.engine.player_car_colour = colour;
     if (car == 0) apply_ferrari_colour();
-    our_addr = last_foreign = 0;
+    std::memset(&player, 0, sizeof(player));
+    std::memset(&crash, 0, sizeof(crash));
 }
 
 void OCarSelect::apply_ferrari_colour()
@@ -121,7 +120,6 @@ void OCarSelect::begin()
     active = true;
     selecting = true;
     ticks = 0;
-    spin = 0;
     // Start from the last choice; a Ferrari colour set in the handling menu is the Ferrari's start
     const int last_car = config.engine.player_car;
     choose(last_car, last_car == 0 ? config.engine.car_pal : config.engine.player_car_colour);
@@ -189,15 +187,15 @@ void OCarSelect::set_frame(oentry* sprite, int turn, bool uphill)
     // <car_select_mirror>1</car_select_mirror> swaps them if a set turns the other way.
     if (config.engine.car_select_mirror)
         sprite->control ^= OSprites::HFLIP;
-    our_addr = sprite->addr;
-    our_zoom = sprite->zoom;
+    player.addr = sprite->addr;
+    player.zoom = sprite->zoom;
 }
 
 void OCarSelect::set_palette(oentry* sprite, int wheel)
 {
     if (!custom()) return;
     sprite->pal_src = list[car].pal[colour] + (wheel & 1);
-    our_pal = sprite->pal_src;
+    player.pal = sprite->pal_src;
 }
 
 bool OCarSelect::filter(oentry* sprite)
@@ -211,43 +209,53 @@ bool OCarSelect::filter(oentry* sprite)
                     sprite == ocrash.spr_pass1s || sprite == ocrash.spr_pass2s))
         return false;
 
-    if (sprite != oferrari.spr_ferrari) return true;
+    // The player's car: frames set by the ending (or by the crash while it was still this sprite)
+    if (sprite == oferrari.spr_ferrari)
+        swap(sprite, player, ocrash.crash_state != 0);
+    // The crash sequence's car: a sprite of its own (SPRITE_CRASH), always the Ferrari's crash frames
+    else if (sprite == ocrash.spr_ferrari)
+        swap(sprite, crash, true);
+    return true;
+}
 
-    // A Ferrari frame set by the crash or ending code: the vehicle instead
+// Puts the chosen vehicle in place of a Ferrari frame set elsewhere. With turning, it steps through the
+// vehicle's views each time the other code changes frame (spinning, flipping); otherwise it faces ahead.
+// The other code's zoom (a crash grows and shrinks the car) is kept, scaled to the vehicle's size.
+void OCarSelect::swap(oentry* sprite, Track& track, bool turning)
+{
     bool remap = false;
-    if (sprite->addr != our_addr)
+    if (sprite->addr != track.addr)
     {
         int frame = 1;
         bool mirror = (sprite->control & OSprites::HFLIP) != 0; // the ending sets its own facing
-        if (ocrash.crash_state != 0)
+        if (turning)
         {
-            if (sprite->addr != last_foreign)
+            if (sprite->addr != track.last_foreign)
             {
-                last_foreign = sprite->addr;
-                spin = (spin + 1) % (int) (sizeof(SPIN) / sizeof(SPIN[0]));
+                track.last_foreign = sprite->addr;
+                track.spin = (track.spin + 1) % (int) (sizeof(SPIN) / sizeof(SPIN[0]));
             }
-            frame = SPIN[spin].frame;
-            mirror = SPIN[spin].mirror;
+            frame = SPIN[track.spin].frame;
+            mirror = SPIN[track.spin].mirror;
         }
         sprite->addr = frame_addr(frame, false);
         if (mirror) sprite->control |= OSprites::HFLIP;
         else        sprite->control &= ~OSprites::HFLIP;
-        our_addr = sprite->addr;
+        track.addr = sprite->addr;
         remap = true;
     }
-    if (sprite->zoom != our_zoom)
+    if (sprite->zoom != track.zoom)
     {
         sprite->zoom = zoom(sprite->zoom);
-        our_zoom = sprite->zoom;
+        track.zoom = sprite->zoom;
     }
-    if (sprite->pal_src != our_pal)
+    if (sprite->pal_src != track.pal)
     {
         sprite->pal_src = list[car].pal[colour];
-        our_pal = sprite->pal_src;
+        track.pal = sprite->pal_src;
         remap = true;
     }
     if (remap) osprites.map_palette(sprite);
-    return true;
 }
 
 // ------------------------------------------------------------------------------------------------

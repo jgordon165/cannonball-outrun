@@ -86,12 +86,19 @@ private:
     int car, colour;
     int ticks;
 
-    // What filter() last made the player's car, to spot frames set elsewhere
-    uint32_t our_addr;
-    uint8_t our_zoom;
-    uint16_t our_pal;
-    uint32_t last_foreign;
-    int spin;
+    // What filter() last made a sprite, to spot frames set elsewhere: the player's car
+    // (OFerrari's sprite) and the crash sequence's own copy of it (OCrash's sprite)
+    struct Track
+    {
+        uint32_t addr;
+        uint8_t zoom;
+        uint16_t pal;
+        uint32_t last_foreign;
+        int spin;
+    };
+    Track player, crash;
+
+    void swap(oentry* sprite, Track& track, bool turning);
 
     void build();
     uint32_t frame_addr(int frame, bool uphill) const;
