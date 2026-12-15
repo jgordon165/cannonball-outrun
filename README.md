@@ -18,6 +18,8 @@ Getting Started
 
 CannonBall is coded in C++ and makes use of the SDL 2 library. (This fork no longer needs Boost: `src/main/frontend/ptree.hpp` reads and writes the same config.xml.)
 
+**Car Select:** an enhancement (Settings > Engine > Enhancements > CAR SELECT, or `<car_select>1</car_select>` in config.xml). After music selection, the start line waits while you choose what to drive: the Ferrari or any traffic vehicle, in any of the colours traffic uses. Steer (or left/right) for the car, gear (or up/down) for the colour, Start to race; it goes by itself after 30 seconds. The vehicles and colours come from the ROM's traffic tables; the Ferrari's handling is unchanged.
+
 **Xbox 360:** this fork adds an Xbox 360 port, built with xsdk, plus big-endian tests run under qemu. See [platform/xbox360/README.md](platform/xbox360/README.md).
 
 CannonBall has been successfully built for Windows, Mac OS X, Linux, Open Pandora and the Raspberry Pi.

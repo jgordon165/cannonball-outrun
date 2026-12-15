@@ -28,6 +28,7 @@
 #include "engine/ostats.hpp"
 #include "engine/outils.hpp"
 #include "engine/oferrari.hpp"
+#include "engine/ocarselect.hpp"
 
 OFerrari oferrari;
 
@@ -117,6 +118,13 @@ void OFerrari::init(oentry *f, oentry *p1, oentry *p2, oentry *s)
     if (config.engine.car_pal >= size)
         config.engine.car_pal = 0;
     ferrari_pal = FERRARI_PALETTES[config.engine.car_pal];
+}
+
+void OFerrari::set_colour(int index)
+{
+    if (index < 0 || index >= COLOURS) index = 0;
+    config.engine.car_pal = index;
+    ferrari_pal = FERRARI_PALETTES[index];
 }
 
 // Reset all values relating to car speed, revs etc.
@@ -436,6 +444,13 @@ void OFerrari::setup_ferrari_sprite()
         x_off = roms.rom0p->read16(offset + 6); // Set Ferrari Sprite X Offset
 
         if (d4 < 0) x_off = -x_off;
+
+        // Car Select: the chosen vehicle's frame for this turn (straight, right, rightmost) and slope
+        if (ocarselect.custom())
+        {
+            ocarselect.set_frame(spr_ferrari, turn_frame_offset / 0x18, y < 0x12);
+            x_off = 0;
+        }
     }
     // ------------------------------------------------------------------------
     // Skidding
@@ -472,6 +487,13 @@ void OFerrari::setup_ferrari_sprite()
         wheel_traction = TRACTION_OFF;                  // Both wheels have lost traction
 
         if (ocrash.skid_counter >= 0) x_off = -x_off;
+
+        // Car Select: sliding sideways, as the vehicle's most turned frame
+        if (ocarselect.custom())
+        {
+            ocarselect.set_frame(spr_ferrari, frame >= 8 ? 2 : 1, y < 0x12);
+            x_off = 0;
+        }
     }
 
     spr_ferrari->x += x_off;
@@ -510,6 +532,11 @@ void OFerrari::setup_ferrari_bonus_sprite()
     int16_t x_off     = roms.rom0p->read16(offset + 6); // Set Ferrari Sprite X Offset
 
     if (oinputs.steering_adjust < 0) x_off = -x_off;
+    if (ocarselect.custom())
+    {
+        ocarselect.set_frame(spr_ferrari, turn_frame_offset / 0x18, false);
+        x_off = 0;
+    }
     spr_ferrari->x = x_off;
 
     set_ferrari_palette();
@@ -592,6 +619,7 @@ void OFerrari::set_ferrari_palette()
             wheel_counter--;
     }
     spr_ferrari->pal_src = pal + ferrari_pal + (wheel_pal & 1);
+    ocarselect.set_palette(spr_ferrari, wheel_pal); // Car Select: the vehicle's colour (no brake lamp frames)
 }
 
 // Set Ferrari X Position

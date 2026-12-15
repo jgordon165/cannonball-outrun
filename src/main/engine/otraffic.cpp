@@ -543,7 +543,13 @@ void OTraffic::set_zoom_lookup(oentry* sprite)
     // +7 [Byte] Traffic Type
 
     uint8_t zoom_lookup = roms.rom0p->read8(outrun.adr.traffic_props + sprite->type + 6);
+    sprite->zoom = scale_zoom(zoom_lookup, road_priority);
+}
 
+// A vehicle's zoom from its size class (traffic props +6) and the zoom of its depth (0..0x7F).
+// Shared with the Car Select enhancement, which draws the player's chosen vehicle at its alongside size.
+uint8_t OTraffic::scale_zoom(uint8_t zoom_lookup, uint16_t road_priority)
+{
     switch (zoom_lookup)
     {
         case 0:
@@ -560,7 +566,7 @@ void OTraffic::set_zoom_lookup(oentry* sprite)
             break;
     }
 
-    sprite->zoom = (uint8_t) road_priority;
+    return (uint8_t) road_priority;
 }
 
 // Set Maximum number of traffic objects to spawn. 

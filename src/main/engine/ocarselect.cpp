@@ -1,0 +1,290 @@
+/***************************************************************************
+    Car Select (enhancement). See ocarselect.hpp.
+
+    See license.txt for more details.
+***************************************************************************/
+
+#include <cstdio>
+#include <cstring>
+
+#include "engine/ocarselect.hpp"
+#include "engine/outrun.hpp"
+#include "engine/oferrari.hpp"
+#include "engine/ocrash.hpp"
+#include "engine/ohud.hpp"
+#include "engine/oinputs.hpp"
+#include "engine/otraffic.hpp"
+#include "engine/osprites.hpp"
+#include "frontend/config.hpp"
+
+OCarSelect ocarselect;
+
+// Ticks of the 30 Hz logic before the choice confirms itself (30 seconds), and before inputs count
+// (so the Start that left the music screen doesn't also confirm the car)
+static const int TIMEOUT_TICKS = 30 * 30;
+static const int INPUT_DELAY   = 10;
+
+// Text rows on the start line: clear of the HUD and of time trial's rows 4 and 7
+static const int ROW_TITLE  = 10;
+static const int ROW_CAR    = 12;
+static const int ROW_COLOUR = 13;
+static const int ROW_HELP1  = 15;
+static const int ROW_HELP2  = 16;
+static const int TEXT_WIDTH = 32;
+
+// The crash's frames, as the chosen vehicle: it turns through its views in step with them
+static const struct { int8_t frame; bool mirror; } SPIN[] =
+{
+    { 1, false }, { 2, false }, { 3, false }, { 3, true }, { 2, true }, { 1, true },
+};
+
+OCarSelect::OCarSelect()
+{
+    active = selecting = built = false;
+    count = 1;
+    car = colour = 0;
+    ticks = 0;
+    our_addr = last_foreign = 0;
+    our_zoom = 0;
+    our_pal = 0;
+    spin = 0;
+    std::memset(list, 0, sizeof(list));
+}
+
+// The vehicles and their colours, from the traffic property table:
+//   +4 [Byte] Palette   +6 [Byte] Zoom lookup (size)   +7 [Byte] Traffic type (TRAFFIC_DATA set)
+// In the order the graphics sets are numbered.
+void OCarSelect::build()
+{
+    count = 1;
+    for (int gfx = 0; gfx < 0x100 && count < MAX_VEHICLES; gfx++)
+    {
+        Vehicle v;
+        std::memset(&v, 0, sizeof(v));
+        bool found = false;
+        for (int e = 0; e < PROPS_ENTRIES; e++)
+        {
+            const uint32_t props = outrun.adr.traffic_props + (e << 3);
+            if (roms.rom0p->read8(props + 7) != gfx) continue;
+            if (!found)
+            {
+                found = true;
+                v.gfx = (uint8_t) gfx;
+                v.zoom_lookup = roms.rom0p->read8(props + 6);
+            }
+            const uint8_t pal = roms.rom0p->read8(props + 4);
+            bool have = false;
+            for (int c = 0; c < v.colours; c++)
+                if (v.pal[c] == pal) have = true;
+            if (!have && v.colours < MAX_COLOURS)
+                v.pal[v.colours++] = pal;
+        }
+        if (found) list[count++] = v;
+    }
+    built = true;
+}
+
+int OCarSelect::colours(int vehicle) const
+{
+    if (vehicle <= 0) return OFerrari::COLOURS;
+    if (vehicle >= count) return 1;
+    return list[vehicle].colours ? list[vehicle].colours : 1;
+}
+
+void OCarSelect::choose(int vehicle, int c)
+{
+    if (!built) build();
+    if (vehicle < 0 || vehicle >= count) vehicle = 0;
+    if (c < 0 || c >= colours(vehicle)) c = 0;
+    car = vehicle;
+    colour = c;
+    config.engine.player_car = car;
+    config.engine.player_car_colour = colour;
+    if (car == 0) apply_ferrari_colour();
+    our_addr = last_foreign = 0;
+}
+
+void OCarSelect::apply_ferrari_colour()
+{
+    oferrari.set_colour(colour);
+}
+
+void OCarSelect::reset()
+{
+    active = false;
+    selecting = false;
+}
+
+void OCarSelect::begin()
+{
+    if (!built) build();
+    active = true;
+    selecting = true;
+    ticks = 0;
+    spin = 0;
+    // Start from the last choice; a Ferrari colour set in the handling menu is the Ferrari's start
+    const int last_car = config.engine.player_car;
+    choose(last_car, last_car == 0 ? config.engine.car_pal : config.engine.player_car_colour);
+    draw_text();
+}
+
+bool OCarSelect::tick()
+{
+    if (!selecting) return false;
+    ticks++;
+
+    if (ticks > INPUT_DELAY)
+    {
+        // Steer (wheel or stick flick, D-pad) for the vehicle
+        if (input.has_pressed(Input::LEFT) || oinputs.is_analog_l())
+            choose(car > 0 ? car - 1 : count - 1, 0);
+        else if (input.has_pressed(Input::RIGHT) || oinputs.is_analog_r())
+            choose(car + 1 < count ? car + 1 : 0, 0);
+
+        // Gear (or up/down) for the colour
+        const int n = colours(car);
+        if (input.has_pressed(Input::GEAR1) || input.has_pressed(Input::GEAR2) || input.has_pressed(Input::UP))
+            choose(car, colour + 1 < n ? colour + 1 : 0);
+        else if (input.has_pressed(Input::DOWN))
+            choose(car, colour > 0 ? colour - 1 : n - 1);
+
+        if (input.has_pressed(Input::START) || ticks >= TIMEOUT_TICKS)
+        {
+            selecting = false;
+            clear_text();
+            return false;
+        }
+    }
+    draw_text();
+    return true;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Drawing the player's vehicle
+// ------------------------------------------------------------------------------------------------
+
+// Traffic frame table (TRAFFIC_DATA): per graphics set, 0x20 bytes
+//   +0 straight, +4 straight, +8 right, +C rightmost; +10..+1C the same, uphill
+// The traffic code picks the uphill set when the road's rise is under 0x12 (otraffic.cpp).
+uint32_t OCarSelect::frame_addr(int frame, bool uphill) const
+{
+    const uint32_t entry = (list[car].gfx << 5) + (frame << 2) + (uphill ? 0x10 : 0);
+    return roms.rom0p->read32(outrun.adr.traffic_data + entry);
+}
+
+uint8_t OCarSelect::zoom(uint8_t base) const
+{
+    if (base > 0x7F) base = 0x7F;
+    return OTraffic::scale_zoom(list[car].zoom_lookup, base);
+}
+
+void OCarSelect::set_frame(oentry* sprite, int turn, bool uphill)
+{
+    if (!custom()) return;
+    if (turn < 0) turn = 0;
+    if (turn > 2) turn = 2;
+    sprite->addr = frame_addr(1 + turn, uphill);
+    sprite->zoom = zoom(0x7F);
+    // Traffic frames face right unmirrored, as the Ferrari's do; config.xml's
+    // <car_select_mirror>1</car_select_mirror> swaps them if a set turns the other way.
+    if (config.engine.car_select_mirror)
+        sprite->control ^= OSprites::HFLIP;
+    our_addr = sprite->addr;
+    our_zoom = sprite->zoom;
+}
+
+void OCarSelect::set_palette(oentry* sprite, int wheel)
+{
+    if (!custom()) return;
+    sprite->pal_src = list[car].pal[colour] + (wheel & 1);
+    our_pal = sprite->pal_src;
+}
+
+bool OCarSelect::filter(oentry* sprite)
+{
+    if (!custom()) return true;
+
+    // The passengers ride in the Ferrari only; in the ending they still get out
+    const bool ending = oferrari.state == OFerrari::FERRARI_END_SEQ;
+    if (!ending && (sprite == oferrari.spr_pass1 || sprite == oferrari.spr_pass2 ||
+                    sprite == ocrash.spr_pass1 || sprite == ocrash.spr_pass2 ||
+                    sprite == ocrash.spr_pass1s || sprite == ocrash.spr_pass2s))
+        return false;
+
+    if (sprite != oferrari.spr_ferrari) return true;
+
+    // A Ferrari frame set by the crash or ending code: the vehicle instead
+    bool remap = false;
+    if (sprite->addr != our_addr)
+    {
+        int frame = 1;
+        bool mirror = (sprite->control & OSprites::HFLIP) != 0; // the ending sets its own facing
+        if (ocrash.crash_state != 0)
+        {
+            if (sprite->addr != last_foreign)
+            {
+                last_foreign = sprite->addr;
+                spin = (spin + 1) % (int) (sizeof(SPIN) / sizeof(SPIN[0]));
+            }
+            frame = SPIN[spin].frame;
+            mirror = SPIN[spin].mirror;
+        }
+        sprite->addr = frame_addr(frame, false);
+        if (mirror) sprite->control |= OSprites::HFLIP;
+        else        sprite->control &= ~OSprites::HFLIP;
+        our_addr = sprite->addr;
+        remap = true;
+    }
+    if (sprite->zoom != our_zoom)
+    {
+        sprite->zoom = zoom(sprite->zoom);
+        our_zoom = sprite->zoom;
+    }
+    if (sprite->pal_src != our_pal)
+    {
+        sprite->pal_src = list[car].pal[colour];
+        our_pal = sprite->pal_src;
+        remap = true;
+    }
+    if (remap) osprites.map_palette(sprite);
+    return true;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Text
+// ------------------------------------------------------------------------------------------------
+
+static void centred(int row, const char* text, uint16_t pal)
+{
+    // Padded to the full width, so a shorter line covers a longer one before it
+    char line[TEXT_WIDTH + 1];
+    std::memset(line, ' ', TEXT_WIDTH);
+    line[TEXT_WIDTH] = 0;
+    int len = (int) std::strlen(text);
+    if (len > TEXT_WIDTH) len = TEXT_WIDTH;
+    std::memcpy(line + (TEXT_WIDTH - len) / 2, text, (size_t) len);
+    ohud.blit_text_new((40 - TEXT_WIDTH) / 2, row, line, pal);
+}
+
+void OCarSelect::draw_text()
+{
+    char text[TEXT_WIDTH + 1];
+    centred(ROW_TITLE, "CHOOSE YOUR CAR", OHud::PINK);
+    if (car == 0)
+        std::snprintf(text, sizeof text, "< FERRARI >");
+    else
+        std::snprintf(text, sizeof text, "< VEHICLE %d OF %d >", car, count - 1);
+    centred(ROW_CAR, text, OHud::GREEN);
+    std::snprintf(text, sizeof text, "COLOUR %d OF %d", colour + 1, colours(car));
+    centred(ROW_COLOUR, text, OHud::GREY);
+    centred(ROW_HELP1, "STEER CAR - GEAR COLOUR", OHud::GREY);
+    const int seconds = (TIMEOUT_TICKS - ticks) / 30;
+    std::snprintf(text, sizeof text, "START TO RACE  %2d", seconds < 0 ? 0 : seconds);
+    centred(ROW_HELP2, text, OHud::GREY);
+}
+
+void OCarSelect::clear_text()
+{
+    const int rows[] = { ROW_TITLE, ROW_CAR, ROW_COLOUR, ROW_HELP1, ROW_HELP2 };
+    for (int row : rows) centred(row, "", OHud::GREY);
+}

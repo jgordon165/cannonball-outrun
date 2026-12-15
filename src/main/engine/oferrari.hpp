@@ -295,6 +295,11 @@ private:
     void do_end_seq();
     void tick_engine_disabled(int32_t&);
     void set_ferrari_palette();
+public:
+    // Car Select: the Ferrari's colour (config.engine.car_pal's index: red, blue, yellow, green, cyan)
+    static const int COLOURS = 5;
+    void set_colour(int index);
+private:
     void set_passenger_sprite(oentry*);
     void set_passenger_frame(oentry*);
     void car_acc_brake();

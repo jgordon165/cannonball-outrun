@@ -1,0 +1,229 @@
+// The Car Select enhancement (engine/ocarselect.*) against a synthetic ROM whose traffic tables are known: the vehicle
+// and colour lists, the frames and sizes drawn for each turn and slope, the wheel palettes, the passengers hidden,
+// crash frames replaced, the choice made with the controls and its timeout. No ROM set needed; runs big-endian too.
+#include <cstdio>
+#include <cstring>
+
+#include "port_null.hpp"
+#include "video.hpp"
+#include "roms.hpp"
+#include "main.hpp"
+#include "frontend/config.hpp"
+#include "engine/outrun.hpp"
+#include "engine/ocarselect.hpp"
+#include "engine/oferrari.hpp"
+#include "engine/ocrash.hpp"
+#include "engine/oinputs.hpp"
+#include "engine/osprites.hpp"
+#include "engine/otraffic.hpp"
+#include "engine/oaddresses.hpp"
+
+int    cannonball::state       = cannonball::STATE_BOOT;
+double cannonball::frame_ms    = 0;
+int    cannonball::frame       = 0;
+bool   cannonball::tick_frame  = true;
+int    cannonball::fps_counter = 0;
+Audio  cannonball::audio;
+
+static int failures = 0;
+#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
+
+static void put8(uint32_t a, uint8_t v) { roms.rom0.rom[a] = v; }
+static void put32(uint32_t a, uint32_t v)
+{
+    put8(a, v >> 24); put8(a + 1, (v >> 16) & 0xff); put8(a + 2, (v >> 8) & 0xff); put8(a + 3, v & 0xff);
+}
+// A frame address that says what it is: graphics set, frame slot, slope
+static uint32_t fake_frame(int gfx, int frame, int uphill) { return 0x00F00000u | (gfx << 8) | (frame << 4) | uphill; }
+
+// The traffic property table: vehicle sets 3, 1, 5 (in that order of appearance), colours by palette
+struct Prop { uint8_t pal, zoom, gfx; };
+static const Prop PROPS[OCarSelect::PROPS_ENTRIES] = {
+    { 0x40, 4, 3 }, { 0x42, 4, 3 }, { 0x40, 4, 3 }, { 0x44, 4, 3 }, // set 3: 3 colours (one repeated)
+    { 0x50, 0, 1 }, { 0x52, 0, 1 },                                 // set 1: 2 colours
+    { 0x60, 6, 5 }, { 0x60, 6, 5 }, { 0x60, 6, 5 }, { 0x60, 6, 5 }, // set 5: 1 colour
+    { 0x62, 6, 5 }, { 0x62, 6, 5 }, { 0x50, 0, 1 }, { 0x52, 0, 1 },
+    { 0x50, 0, 1 }, { 0x54, 0, 1 }, { 0x40, 4, 3 }, { 0x42, 4, 3 }, // set 1 gains 0x54; set 5 has 0x62
+    { 0x46, 4, 3 }, { 0x48, 4, 3 },                                 // set 3: 5 colours in all
+};
+
+static void press(Input::presses p)
+{
+    input.keys[p] = true;
+    ocarselect.tick();
+    input.frame_done();
+    input.keys[p] = false;
+    ocarselect.tick();
+    input.frame_done();
+}
+
+int main(int, char**)
+{
+    // ROMs: zeros, then the traffic tables
+    roms.rom0.init(0x40000);
+    std::memset(roms.rom0.rom, 0, 0x40000);
+    roms.rom0.loaded = true;
+    // The world ROM's table addresses (Outrun::select_course also loads tracks, which a blank ROM hasn't)
+    roms.rom0p = &roms.rom0;
+    outrun.adr.traffic_props = TRAFFIC_PROPS;
+    outrun.adr.traffic_data  = TRAFFIC_DATA;
+    for (int e = 0; e < OCarSelect::PROPS_ENTRIES; e++)
+    {
+        const uint32_t p = outrun.adr.traffic_props + e * 8;
+        put32(p, 0);
+        put8(p + 4, PROPS[e].pal);
+        put8(p + 6, PROPS[e].zoom);
+        put8(p + 7, PROPS[e].gfx);
+    }
+    for (int gfx = 0; gfx < 8; gfx++)
+        for (int frame = 0; frame < 4; frame++)
+            for (int up = 0; up < 2; up++)
+                put32(outrun.adr.traffic_data + (gfx << 5) + (frame << 2) + (up ? 0x10 : 0), fake_frame(gfx, frame, up));
+
+    // The text the selector writes needs video RAM
+    roms.tiles.init(0x30000);
+    roms.sprites.init(0x100000);
+    roms.road.init(0x10000);
+    config.video.widescreen = 0;
+    config.video.hires = 0;
+    CHECK(video.init(&roms, &config.video));
+    osprites.init();
+
+    // Lists: Ferrari, then sets 1, 3, 5 by number
+    ocarselect.choose(0, 0);
+    CHECK(ocarselect.vehicles() == 4);
+    CHECK(ocarselect.colours(0) == OFerrari::COLOURS);
+    CHECK(ocarselect.colours(1) == 3);  // set 1: 0x50 0x52 0x54
+    CHECK(ocarselect.colours(2) == 5);  // set 3: 0x40 0x42 0x44 0x46 0x48
+    CHECK(ocarselect.colours(3) == 2);  // set 5: 0x60 0x62
+
+    oentry* car = oferrari.spr_ferrari;
+    CHECK(car != nullptr);
+
+    // Ferrari (choice 0): nothing changes
+    ocarselect.reset();
+    ocarselect.active = true;
+    CHECK(!ocarselect.custom());
+    car->addr = 0x1234;
+    ocarselect.set_frame(car, 2, false);
+    CHECK(car->addr == 0x1234);
+    CHECK(ocarselect.filter(oferrari.spr_pass1));
+
+    // Set 3 (choice 2), colour 2: frames by turn and slope, alongside size, wheel palettes
+    ocarselect.choose(2, 1);
+    CHECK(ocarselect.custom());
+    car->control &= ~OSprites::HFLIP;
+    ocarselect.set_frame(car, 0, false);
+    CHECK(car->addr == fake_frame(3, 1, 0));
+    CHECK(car->zoom == OTraffic::scale_zoom(4, 0x7F));
+    CHECK(car->zoom == 0x7F + (0x7F >> 1));
+    ocarselect.set_frame(car, 1, true);
+    CHECK(car->addr == fake_frame(3, 2, 1));
+    ocarselect.set_frame(car, 2, false);
+    CHECK(car->addr == fake_frame(3, 3, 0));
+    CHECK(!(car->control & OSprites::HFLIP));
+    ocarselect.set_frame(car, 9, false); // clamped
+    CHECK(car->addr == fake_frame(3, 3, 0));
+    ocarselect.set_palette(car, 0);
+    CHECK(car->pal_src == 0x42);
+    ocarselect.set_palette(car, 3);
+    CHECK(car->pal_src == 0x43);
+
+    // Mirror option
+    config.engine.car_select_mirror = true;
+    ocarselect.set_frame(car, 1, false);
+    CHECK(car->control & OSprites::HFLIP);
+    config.engine.car_select_mirror = false;
+    car->control &= ~OSprites::HFLIP;
+
+    // The sprite hand-off: our frame passes untouched; passengers hidden; crash frames become the vehicle, turning
+    ocarselect.set_frame(car, 0, false);
+    ocarselect.set_palette(car, 0);
+    const uint32_t ours = car->addr;
+    CHECK(ocarselect.filter(car) && car->addr == ours);
+    CHECK(!ocarselect.filter(oferrari.spr_pass1));
+    CHECK(!ocarselect.filter(oferrari.spr_pass2));
+    CHECK(ocarselect.filter(&osprites.jump_table[OSprites::SPRITE_TRAFF1]));
+    oferrari.state = OFerrari::FERRARI_END_SEQ;   // the ending: they still get out
+    CHECK(ocarselect.filter(oferrari.spr_pass1));
+    oferrari.state = 0;
+
+    ocrash.crash_state = 2;
+    uint32_t seen[8]; // address, with the mirror in the top bit
+    int frames_seen = 0;
+    for (int i = 0; i < 6; i++)
+    {
+        car->addr = 0x00C00000u + i;  // the crash code's Ferrari frame
+        car->zoom = 0x80;
+        car->pal_src = oferrari.ferrari_pal;
+        CHECK(ocarselect.filter(car));
+        CHECK((car->addr & 0xFFFF0000u) == 0x00F00000u); // a vehicle frame
+        CHECK(((car->addr >> 8) & 0xFF) == 3);
+        CHECK(car->zoom == OTraffic::scale_zoom(4, 0x7F));
+        CHECK(car->pal_src == 0x42);
+        seen[frames_seen++] = car->addr | ((car->control & OSprites::HFLIP) ? 0x80000000u : 0);
+    }
+    for (int i = 1; i < frames_seen; i++) CHECK(seen[i] != seen[i - 1]); // it turns, a view each frame
+    const uint32_t held = car->addr;
+    CHECK(ocarselect.filter(car) && car->addr == held); // the crash frame not changing: the view holds
+    ocrash.crash_state = 0;
+    car->addr = 0x00C00099u;                          // ending frame: straight
+    CHECK(ocarselect.filter(car) && car->addr == fake_frame(3, 1, 0));
+    car->zoom = 0x40;                                 // the crash's zoom out scales the vehicle too
+    CHECK(ocarselect.filter(car) && car->zoom == OTraffic::scale_zoom(4, 0x40));
+
+    // Choosing with the controls (the wheel centred: off centre reads as held steering)
+    oinputs.input_steering = 0x80; // OInputs::STEERING_CENTRE
+    config.engine.player_car = 1;
+    config.engine.player_car_colour = 2;
+    ocarselect.begin();
+    CHECK(ocarselect.selecting && ocarselect.active);
+    CHECK(ocarselect.current_vehicle() == 1 && ocarselect.current_colour() == 2); // the last choice
+    // The first ticks ignore input: the Start that left the music screen
+    input.keys[Input::START] = true;
+    ocarselect.tick();
+    input.frame_done();
+    input.keys[Input::START] = false;
+    CHECK(ocarselect.selecting);
+    for (int i = 0; i < 12; i++) { ocarselect.tick(); input.frame_done(); }
+
+    press(Input::RIGHT);
+    CHECK(ocarselect.current_vehicle() == 2 && ocarselect.current_colour() == 0);
+    press(Input::RIGHT);
+    press(Input::RIGHT);
+    CHECK(ocarselect.current_vehicle() == 0); // wraps to the Ferrari
+    press(Input::LEFT);
+    CHECK(ocarselect.current_vehicle() == 3);
+    press(Input::GEAR1);
+    CHECK(ocarselect.current_colour() == 1);
+    press(Input::GEAR1);
+    CHECK(ocarselect.current_colour() == 0); // set 5 has two
+    press(Input::DOWN);
+    CHECK(ocarselect.current_colour() == 1);
+    press(Input::START);
+    CHECK(!ocarselect.selecting);
+    CHECK(ocarselect.custom());
+    CHECK(config.engine.player_car == 3 && config.engine.player_car_colour == 1);
+
+    // Ferrari colours go to the Ferrari's palette
+    ocarselect.begin();
+    for (int i = 0; i < 12; i++) { ocarselect.tick(); input.frame_done(); }
+    press(Input::RIGHT);   // 3 -> 0
+    CHECK(ocarselect.current_vehicle() == 0);
+    press(Input::GEAR1);
+    press(Input::GEAR1);
+    CHECK(config.engine.car_pal == 2);
+    CHECK(oferrari.ferrari_pal == OFerrari::PAL_YELLOW);
+
+    // Nobody touches the controls: it goes after 30 seconds of 30 Hz ticks
+    int ticks = 0;
+    while (ocarselect.selecting && ticks < 2000) { ocarselect.tick(); input.frame_done(); ticks++; }
+    CHECK(!ocarselect.selecting);
+    CHECK(ticks > 880 && ticks < 905);
+
+    ocarselect.reset();
+    CHECK(!ocarselect.custom() && !ocarselect.selecting);
+
+    std::printf(failures ? "car select: %d failures\n" : "car select: ok\n", failures);
+    return failures ? 1 : 0;
+}

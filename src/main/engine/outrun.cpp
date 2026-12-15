@@ -22,6 +22,7 @@
 #include "engine/ologo.hpp"
 #include "engine/omap.hpp"
 #include "engine/omusic.hpp"
+#include "engine/ocarselect.hpp"
 #include "engine/ooutputs.hpp"
 #include "engine/osmoke.hpp"
 #include "engine/outrun.hpp"
@@ -305,6 +306,7 @@ void Outrun::main_switch()
     switch (game_state)
     {
         case GS_INIT:  
+            ocarselect.reset(); // Attract mode drives the Ferrari
             init_attract();
             // fall through
             
@@ -416,10 +418,21 @@ void Outrun::main_switch()
             video.enabled = true;
             game_state = GS_START1;
             ohud.draw_main_hud();
+            // Car Select enhancement: hold the start line for the choice of car
+            if (config.engine.car_select)
+                ocarselect.begin();
             // fall through
 
         //  Start Game - Car Driving In
         case GS_START1:
+            // Car Select enhancement: the countdown waits for the choice
+            if (ocarselect.selecting)
+            {
+                if (!ocarselect.tick())
+                    ostats.frame_counter = ostats.frame_reset + 50; // a full start sequence from here
+                break;
+            }
+            // fall through
         case GS_START2:
             if (--ostats.frame_counter < 0)
             {

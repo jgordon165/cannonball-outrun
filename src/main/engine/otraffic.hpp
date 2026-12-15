@@ -45,6 +45,9 @@ public:
     void traffic_logic();
     void traffic_sound();
 
+    // A vehicle's zoom from its size class (traffic props +6) and the zoom of its depth (0..0x7F)
+    static uint8_t scale_zoom(uint8_t zoom_lookup, uint16_t road_priority);
+
 private:
 	// -------------------------------------------------------------------------
 	// Function Holders

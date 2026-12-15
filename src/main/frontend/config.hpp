@@ -141,6 +141,10 @@ struct engine_settings_t
     bool bumper;          // Handling: Smash into other cars without spinning
     bool turbo;           // Handling: Faster Car
     int car_pal;          // Car Palette
+    bool car_select;        // Enhancement: choose a traffic vehicle (and colour) to drive, on the start line
+    int player_car;         // Car Select: last choice (0 Ferrari, then the traffic vehicles)
+    int player_car_colour;  // Car Select: last colour
+    bool car_select_mirror; // Car Select: mirror the vehicles' turn frames (if they turn the wrong way)
 };
 
 class Config

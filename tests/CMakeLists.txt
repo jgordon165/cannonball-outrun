@@ -37,7 +37,8 @@ target_include_directories(cannonball_engine PUBLIC "${main_cpp_base}")
 target_compile_definitions(cannonball_engine PUBLIC CANNONBALL_PORT CANNONBALL_NO_KEYBOARD)
 target_compile_options(cannonball_engine PRIVATE -w)
 
-add_library(cannonball_null STATIC port_null.cpp)
+# An object library: always linked whole, as the engine calls into it
+add_library(cannonball_null OBJECT port_null.cpp)
 target_link_libraries(cannonball_null PUBLIC cannonball_engine)
 
 add_executable(test_endian_parity test_endian_parity.cpp)
@@ -59,3 +60,8 @@ add_executable(test_xbox360_frontend test_xbox360_frontend.cpp)
 target_include_directories(test_xbox360_frontend PRIVATE "${CANNONBALL_ROOT}/platform/xbox360")
 target_link_libraries(test_xbox360_frontend PRIVATE cannonball_null)
 add_test(NAME xbox360_frontend COMMAND test_xbox360_frontend)
+
+# The Car Select enhancement against a synthetic ROM
+add_executable(test_carselect test_carselect.cpp)
+target_link_libraries(test_carselect PRIVATE cannonball_null)
+add_test(NAME carselect COMMAND test_carselect)

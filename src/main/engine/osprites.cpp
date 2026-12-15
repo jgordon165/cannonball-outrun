@@ -12,6 +12,7 @@
     See license.txt for more details.
 ***************************************************************************/
 
+#include "engine/ocarselect.hpp"
 #include "../trackloader.hpp"
 
 #include "engine/oanimseq.hpp"
@@ -363,6 +364,10 @@ void OSprites::map_palette(oentry* spr)
 
 void OSprites::do_spr_order_shadows(oentry* input)
 {
+    // Car Select enhancement: the chosen vehicle in the Ferrari's place, no passengers
+    if (!ocarselect.filter(input))
+        return;
+
     // LayOut specific fix to avoid memory crash on over populated scenery segments
     if (spr_cnt_main + spr_cnt_shadow >= JUMP_ENTRIES_TOTAL)
         return;

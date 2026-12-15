@@ -7,6 +7,7 @@
     See license.txt for more details.
 ***************************************************************************/
 
+#include "engine/ocarselect.hpp"
 #include "main.hpp"
 #include "engine/oferrari.hpp"
 #include "engine/ohud.hpp"
@@ -57,6 +58,7 @@ bool OMusic::load_widescreen_map(std::string path)
 // Source: 0xB342
 void OMusic::enable()
 {
+    ocarselect.reset(); // A new game: the car is chosen again after the music
     oferrari.car_ctrl_active = false;
     video.clear_text_ram();
     osprites.disable_sprites();

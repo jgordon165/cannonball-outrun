@@ -315,6 +315,17 @@
     
     <!-- 0 = Red, 1 = Blue, 2 = Yellow, 3 = Green, 4 = Cyan -->
     <car_color>0</car_color>
+
+    <!-- Enhancement: Car Select. After music selection, the start line waits while you
+         choose what to drive: the Ferrari or any traffic vehicle, in any of its colours.
+         Steer (or left/right) for the car, gear (or up/down) for the colour, Start to race.
+         0 = Off, 1 = On -->
+    <car_select>0</car_select>
+    <!-- The last choice (set by the game): 0 = Ferrari, then the traffic vehicles -->
+    <player_car>0</player_car>
+    <player_car_colour>0</player_car_colour>
+    <!-- 1 = mirror the vehicles' turning frames, if they turn the wrong way -->
+    <car_select_mirror>0</car_select_mirror>
     
     <!-- Display debug info that's useful for LayOut track editing -->
     <layout_debug>0</layout_debug>
