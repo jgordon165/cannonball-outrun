@@ -78,6 +78,8 @@ public:
     bool is_bump() const { return crash_type == 0; }
     bool is_spin_crash() const { return crash_type == 1; }
     bool is_flip_crash() const { return crash_type == 2; }
+    // Which way a flip goes: the side the crash code faces the Ferrari's flip frames to (they're mirrored for it)
+    bool flips_mirrored() const { return crash_side != 0; }
 
     uint8_t spin_control2;
 

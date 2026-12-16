@@ -1,6 +1,7 @@
 // Car Select's crash sequences (OCarSelect::swap, sequence_for, vflip, and the upside-down drawing in
 // OSprites::build_hwsprite), on a synthetic ROM:
-//   - flip: a tumble through upright, side on, upside down and side on upside down, then upright on landing
+//   - flip: side on to the road, facing the way the crash goes (as the Ferrari is faced), turning over and over,
+//     then upright and still facing that way on landing
 //   - spin (hitting traffic, or a medium collision): round through every view, both sides
 //   - bump: a wobble either side of straight
 //   - a pose per frame change of the Ferrari's crash animation; held while it holds; a new crash starts afresh
@@ -130,30 +131,50 @@ int main(int, char**)
     oentry* wreck = ocrash.spr_ferrari;
     wreck->control = 0;
 
-    // Flip: in the air (crash state 2), a pose per crash frame: upright, side on, upside down, side on upside down
+    // Flip: in the air (crash state 2), a pose per crash frame: side on (the full-turn view), facing the crash's
+    // side (mirrored for the side the Ferrari's flip frames are mirrored), upright then upside down, over and over
     ocrash.crash_type = OCrash::CRASH_FLIP;
     ocrash.spin_control1 = 0;
-    ocrash.crash_state = 2;
-    const Seen tumble[] = { { 1, false, false }, { 3, false, false }, { 1, false, true }, { 3, true, true } };
-    for (int i = 0; i < 8; i++)
+    for (int side = 0; side < 2; side++)
     {
-        const Seen s = crash_frame(wreck, 0x00D00000u + i);
-        const Seen& want = tumble[i % 4];
-        CHECK(s.view == want.view && s.mirror == want.mirror && s.upside_down == want.upside_down);
+        ocrash.crash_state = 1;                  // the collision, then up into the air: a fresh tumble
+        crash_frame(wreck, 0x00D00080u + side);
+        ocrash.crash_side = (int16_t) side;
+        ocrash.crash_state = 2;
+        for (int i = 0; i < 8; i++)
+        {
+            const Seen s = crash_frame(wreck, 0x00D00000u + side * 0x10 + i);
+            CHECK(s.view == 3);                  // perpendicular to the road throughout
+            CHECK(s.mirror == (side != 0));      // turned toward the crash
+            CHECK(s.upside_down == ((i & 1) != 0));
+        }
+        // The mirror option (vehicles whose frames face the other way) turns it the other way
+        config.engine.car_select_mirror = true;
+        {
+            const Seen s = crash_frame(wreck, 0x00D00040u + side);
+            CHECK(s.view == 3 && s.mirror == (side == 0));
+        }
+        config.engine.car_select_mirror = false;
     }
+    ocrash.crash_side = 0;
     // The crash animation holding its frame: the pose holds
     {
         const Seen before = { view_of(wreck->addr), (wreck->control & OSprites::HFLIP) != 0, ocarselect.vflip(wreck) };
-        const Seen again = crash_frame(wreck, 0x00D00007u);
+        const Seen again = crash_frame(wreck, 0x00D00041u);   // the last frame the crash code set, again
         CHECK(again.view == before.view && again.upside_down == before.upside_down);
     }
-    // Landed (states 3 to 7): upright, part turned, whatever pose it was in
-    for (int state = 3; state <= 7; state++)
+    // Landed (states 3 to 7): upright, still side on and facing the crash's side, whatever pose it was in
+    for (int side = 0; side < 2; side++)
     {
-        ocrash.crash_state = state;
-        const Seen s = crash_frame(wreck, 0x00D00100u + state);
-        CHECK(s.view == 2 && !s.upside_down);
+        ocrash.crash_side = (int16_t) side;
+        for (int state = 3; state <= 7; state++)
+        {
+            ocrash.crash_state = state;
+            const Seen s = crash_frame(wreck, 0x00D00100u + side * 0x10 + state);
+            CHECK(s.view == 3 && s.mirror == (side != 0) && !s.upside_down);
+        }
     }
+    ocrash.crash_side = 0;
 
     // Spin: from hitting traffic (no crash state, spin control set), round every view, both sides, upright
     ocrash.crash_type = OCrash::CRASH_SPIN;
@@ -185,21 +206,18 @@ int main(int, char**)
     ocrash.crash_state = 2;
     {
         const Seen s = crash_frame(wreck, 0x00D10000u);
-        CHECK(s.view == 1 && !s.mirror && !s.upside_down);
+        CHECK(s.view == 3 && !s.mirror && !s.upside_down);
     }
 
     // Upside down is drawn upside down: the sprite renderer puts the bottom half's pixels (right) on top, in the
-    // same rows of the screen. The tumble's third pose, at the hardware's 1:1 zoom.
+    // same rows of the screen. The tumble's first and second poses, at the hardware's 1:1 zoom.
     auto draw = [&](bool upside_down, int& top_x, int& bottom_x, int& first_row, int& last_row)
     {
-        // the pose: straight, upright or upside down (the tumble's first and third)
+        // the pose: side on, upright or upside down (the tumble's first and second)
         ocrash.crash_state = 2;
         crash_frame(wreck, 0x00D20000u);           // pose 0: upright (a new kind resets the sequence)
         if (upside_down)
-        {
-            crash_frame(wreck, 0x00D20001u);       // pose 1
-            crash_frame(wreck, 0x00D20002u);       // pose 2: upside down
-        }
+            crash_frame(wreck, 0x00D20001u);       // pose 1: upside down
         CHECK(ocarselect.vflip(wreck) == upside_down);
         oentry e = *wreck;
         wreck->zoom = 0x7F;                         // 1:1
