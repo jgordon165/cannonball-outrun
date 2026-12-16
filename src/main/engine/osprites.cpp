@@ -23,6 +23,7 @@
 #include "engine/olevelobjs.hpp"
 #include "engine/osprites.hpp"
 #include "engine/otraffic.hpp"
+#include "engine/otwoplayer.hpp"
 #include "engine/data/ozoom_lookup.hpp"
 
 OSprites osprites;
@@ -665,6 +666,21 @@ bool OSprites::build_hwsprite(oentry* input, osprite* output)
     int16_t sprite_y1 = output->get_y();
     int16_t sprite_y2 = sprite_y1 + height;
 
+    // 2 player mode: the start banner across the split screen (otwoplayer.banner_span): on screen where it will be
+    // drawn, not where the game put it; the half that belongs to the other player's screen, not at all
+    int16_t banner_left = 0, banner_width = 0;
+    const int banner = otwoplayer.banner_span(input, banner_left, banner_width);
+    if (banner < 0)
+    {
+        hide_hwsprite(input, output);
+        return false;
+    }
+    if (banner > 0)
+    {
+        sprite_x1 = (int16_t) (banner_left + 0xBE - config.s16_x_off);
+        sprite_x2 = (int16_t) (sprite_x1 + banner_width);
+    }
+
     const uint16_t x1_bounds = 512 + config.s16_x_off;
     const uint16_t x2_bounds = 192 - config.s16_x_off;
 
@@ -780,6 +796,22 @@ bool OSprites::build_hwsprite(oentry* input, osprite* output)
     // -------------------------------------------------------------------------
     output->set_pitch(roms.rom0p->read8(src_offsets + 5) << 1);
     output->set_priority(input->shadow << 4); // todo: where does this get set?
+
+    // 2 player mode: the start banner drawn over its span, its horizontal zoom stretched to fill it from where the
+    // hardware starts drawing (the left end, or the right end for a sprite drawn right to left)
+    {
+        const int16_t span_left = banner_left, span = banner_width;
+        if (banner > 0 && width > 0 && span > 0)
+        {
+            uint32_t hzoom = (uint32_t) (output->data[4] & 0x7FF) * width / (uint32_t) span;
+            if (hzoom < 0x40)  hzoom = 0x40; // the hardware's limit: 8 times
+            if (hzoom > 0x7FF) hzoom = 0x7FF;
+            output->data[4] = (uint16_t) ((output->data[4] & ~0x7FF) | hzoom);
+            const bool rightward = (output->data[4] & 0x2000) != 0;
+            const int16_t start = rightward ? span_left : (int16_t) (span_left + span - 1);
+            output->set_x((uint16_t) (start + 0xBE - config.s16_x_off));
+        }
+    }
 
     // Car Select enhancement: upside down (the chosen vehicle tumbling in a crash). The hardware draws rows
     // bottom to top from the sprite's lowest row: the same rows of the screen, the image turned over. Not when the

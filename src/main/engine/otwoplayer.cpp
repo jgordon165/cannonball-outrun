@@ -211,6 +211,9 @@ OTwoPlayer::OTwoPlayer()
     win = -1;
     hs_turn = -1;
     saved_tick_fps = 0;
+    banner_on = false;
+    banner_entry[0] = banner_entry[1] = 0;
+    banner_addr[0] = banner_addr[1] = 0;
     sound2 = false;
     std::memset(peer, 0, sizeof(peer));
     for (int p = 0; p < 2; p++)
@@ -675,6 +678,8 @@ void OTwoPlayer::rival_tick()
 
 void OTwoPlayer::begin_split(bool race)
 {
+    if (race)
+        find_banner();
     clone();
     // Player 2's game: its own car colour (no Car Select: blue, or red if player 1's is blue), its own sound
     load(1);
@@ -738,10 +743,52 @@ void OTwoPlayer::start_place(int16_t x)
     otraffic.push_start_traffic(START_TRAFFIC_PUSH);
 }
 
+// The start banner's halves (the start line's entries 46 and 47, the two halves of the start sign), left one first
+void OTwoPlayer::find_banner()
+{
+    banner_on = false;
+    if (!trackloader.display_start_line) return;
+    const oentry& a = osprites.jump_table[46];
+    const oentry& b = osprites.jump_table[47];
+    if (!(a.control & OSprites::ENABLE) || !(b.control & OSprites::ENABLE)) return;
+    const bool a_left = a.x <= b.x;
+    banner_entry[0] = a_left ? 46 : 47;
+    banner_entry[1] = a_left ? 47 : 46;
+    banner_addr[0]  = osprites.jump_table[banner_entry[0]].addr;
+    banner_addr[1]  = osprites.jump_table[banner_entry[1]].addr;
+    banner_on = true;
+}
+
+int OTwoPlayer::banner_span(const oentry* sprite, int16_t& left, int16_t& span) const
+{
+    if (!split || !banner_on) return 0;
+
+    int half = -1;
+    for (int h = 0; h < 2; h++)
+        if (sprite == &osprites.jump_table[banner_entry[h]] && sprite->addr == banner_addr[h])
+            half = h;
+    if (half < 0) return 0; // the entry has gone on to other scenery
+
+    const int16_t w = (int16_t) (config.video.hires ? config.s16_width >> 1 : config.s16_width);
+    if (config.engine.split_layout == Video::SPLIT_SIDE)
+    {
+        // One banner over both screens: its left half across player 1's, its right half across player 2's
+        if (half != current) return -1;
+        left = 0;
+        span = w;
+        return 1;
+    }
+    // One above the other: both halves on each screen, edge to edge
+    left = half ? (int16_t) (w / 2) : 0;
+    span = half ? (int16_t) (w - w / 2) : (int16_t) (w / 2);
+    return 1;
+}
+
 void OTwoPlayer::end_split()
 {
     if (!split) return;
     split = false;
+    banner_on = false;
     sound2 = false;
     if (saved_tick_fps) config.tick_fps = saved_tick_fps;
     saved_tick_fps = 0;
@@ -761,6 +808,7 @@ void OTwoPlayer::stop()
     }
     if (saved_tick_fps) config.tick_fps = saved_tick_fps;
     saved_tick_fps = 0;
+    banner_on = false;
     sound2 = false;
     otraffic.hide_rival();
     video.palette_bank = 0;
