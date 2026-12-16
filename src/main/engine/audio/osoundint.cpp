@@ -20,6 +20,28 @@ OSoundInt::OSoundInt()
 {
     pcm_ram = new uint8_t[PCM_RAM_SIZE];
     has_booted = false;
+    target = &osound;
+    effects_only = false;
+}
+
+// A sound effect, as opposed to music, a voice, the crowd or the coin (the 2 player mode's second game plays
+// only these)
+bool OSoundInt::is_effect(uint8_t cmd)
+{
+    switch (cmd)
+    {
+        case sound::INIT_SLIP:
+        case sound::STOP_SLIP:
+        case sound::CRASH1:
+        case sound::REBOUND:
+        case sound::CRASH2:
+        case sound::INIT_SAFETYZONE:
+        case sound::STOP_SAFETYZONE:
+        case sound::RESET:
+            return true;
+        default:
+            return false;
+    }
 }
 
 OSoundInt::~OSoundInt()
@@ -73,7 +95,7 @@ void OSoundInt::tick()
     for (int i = 0; i < max_ticks; i++)
     {
         play_queued_sound(); // Process audio commands from main program code
-        osound.tick();       // Tick Ported Z80 Audio Code
+        target->tick();      // Tick Ported Z80 Audio Code
     }
 
     audio_ticks -= max_ticks;
@@ -103,19 +125,20 @@ void OSoundInt::play_queued_sound()
         {
             if (sounds_queued != 0)
             {
-                osound.command_input = queue[sound_head];
+                const uint8_t cmd = queue[sound_head];
+                target->command_input = (!effects_only || is_effect(cmd)) ? cmd : (uint8_t) sound::RESET;
                 sound_head = (sound_head + 1) & QUEUE_LENGTH;
                 sounds_queued--;
             }
             else
             {
-                osound.command_input = sound::RESET;
+                target->command_input = sound::RESET;
             }
         }
         // Process player engine sounds and passing traffic
         else
         {
-            osound.engine_data[counter] = engine_data[counter];
+            target->engine_data[counter] = engine_data[counter];
         }
     }
 }

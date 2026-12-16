@@ -25,6 +25,7 @@
 #include "port/audio.hpp"
 #include "port/render.hpp"
 #include "frontend/config.hpp"
+#include "engine/otwoplayer.hpp"
 
 #include "xsdk/audio.h"
 #include "xsdk/kernel.h"
@@ -232,11 +233,23 @@ int main() {
             const bool connected = read_pad(0, pad);
             x360::map_pad(pad, buttons, axes);
             input.set_pad(connected, buttons, axes);
-            // Player 2 (2 player mode): the second controller
-            x360::Pad pad2;
-            const bool connected2 = read_pad(1, pad2);
-            x360::map_pad(pad2, buttons, axes);
-            input2.set_pad(connected2, buttons, axes);
+            // Player 2 (2 player mode): the second controller. Only with the mode on, and while it's unplugged
+            // only once a second (asking an empty port every frame costs time)
+            static bool connected2 = false;
+            static int recheck2 = 0;
+            if (otwoplayer.wants_pad2() && (connected2 || --recheck2 <= 0))
+            {
+                x360::Pad pad2;
+                connected2 = read_pad(1, pad2);
+                if (!connected2) recheck2 = 60;
+                x360::map_pad(pad2, buttons, axes);
+                input2.set_pad(connected2, buttons, axes);
+            }
+            else if (!connected2)
+            {
+                x360::map_pad(x360::Pad{}, buttons, axes);
+                input2.set_pad(false, buttons, axes);
+            }
             if (!port::frame()) break; // the menu's QUIT
             fps_frames++;
         }

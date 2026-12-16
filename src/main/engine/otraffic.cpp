@@ -10,7 +10,13 @@
     See license.txt for more details.
 ***************************************************************************/
 
+#include <cmath>
+
 #include "engine/obonus.hpp"
+#include "engine/oinitengine.hpp"
+#include "engine/oroad.hpp"
+#include "engine/osprites.hpp"
+#include "engine/audio/osoundint.hpp"
 #include "engine/ocrash.hpp"
 #include "engine/oferrari.hpp"
 #include "engine/ohud.hpp"
@@ -37,6 +43,7 @@ void OTraffic::init()
     traffic_split     = 0;
     collision_traffic = 0;
     collision_mask    = 0;
+    rival_fx          = 0;
 
     traffic_speed_total = 0;
     traffic_speed_avg   = 0;
@@ -834,4 +841,107 @@ void OTraffic::traffic_sound()
         uint8_t vol = (t->road_priority & 0x1F0) >> 1;
         osoundint.engine_data[sound::TRAFFIC1 + i] = pan | vol;
     }
+}
+// ------------------------------------------------------------------------------------------------
+// 2 player mode: the other player's car on this player's road, as traffic
+// ------------------------------------------------------------------------------------------------
+
+int32_t OTraffic::rival_depth(int64_t distance)
+{
+    const double CAR_BASE_INC = 0x12F; // OFerrari::CAR_BASE_INC: road moved per unit of speed per tick
+    const double k = CAR_BASE_INC * 2048.0;
+    const double z = 512.0 * std::exp(-(double) distance / k);
+    return z > 0x7FFF ? 0x7FFF : (int32_t) z;
+}
+
+void OTraffic::hide_rival()
+{
+    oentry* sprite = &osprites.jump_table[OSprites::SPRITE_RIVAL];
+    sprite->control &= ~(OSprites::ENABLE | OSprites::TRAFFIC_SPRITE);
+    sprite->z = 0;
+    rival_fx = 0;
+}
+
+void OTraffic::tick_rival(const Rival& r)
+{
+    oentry* sprite = &osprites.jump_table[OSprites::SPRITE_RIVAL];
+    const int32_t z16 = r.show && r.distance > 0 ? rival_depth(r.distance) : 0;
+
+    // Ahead and before the horizon: on the road; past it, or behind this player's car: not drawn
+    if (z16 < 2 || z16 >= 0x200)
+    {
+        hide_rival();
+        return;
+    }
+
+    // As traffic: depth, side of the road and place on it (see tick_spawned_sprite: a car is in line with the
+    // player's when xw1 + car_x_pos - road_width is 0 on the left, car_x_pos + road_width + xw1 on the right)
+    const int16_t road_w = (int16_t) (oroad.road_width >> 16);
+    sprite->control |= OSprites::ENABLE | OSprites::TRAFFIC_SPRITE;
+    sprite->draw_props = oentry::BOTTOM;
+    sprite->shadow = 7;
+    sprite->type = 0;
+    sprite->z = z16 << 16;
+    if (r.car_x >= 0)
+    {
+        sprite->control &= ~OSprites::TRAFFIC_RHS;
+        sprite->xw1 = road_w - r.car_x;
+    }
+    else
+    {
+        sprite->control |= OSprites::TRAFFIC_RHS;
+        sprite->xw1 = -road_w - r.car_x;
+    }
+    sprite->xw2 = sprite->xw1;
+    sprite->traffic_speed = sprite->traffic_orig_speed = r.speed;
+
+    sprite->priority = sprite->road_priority = (uint16_t) z16;
+    sprite->y = -(oroad.road_y[oroad.road_p0 + z16] >> 4) + 223;
+    int16_t* road_x = (sprite->control & OSprites::TRAFFIC_RHS) ? oroad.road1_h : oroad.road0_h;
+    sprite->x = (int16_t) (((sprite->xw1 * z16) >> 9) + road_x[z16]);
+
+    // Its look as drawn at its own place, at this depth's size (the depth zoom is 0x7F alongside the player)
+    uint16_t depth_zoom = (uint16_t) ((z16 >> 2) + 4);
+    if (depth_zoom > 0x7F) depth_zoom = 0x7F;
+    uint16_t zoom = (uint16_t) ((r.zoom * depth_zoom) / 0x7F);
+    sprite->zoom = (uint8_t) (zoom < 1 ? 1 : zoom > 0xFF ? 0xFF : zoom);
+    sprite->addr = r.addr;
+    sprite->pal_src = r.pal;
+    if (r.hflip) sprite->control |= OSprites::HFLIP;
+    else         sprite->control &= ~OSprites::HFLIP;
+
+    // Running into it, as into traffic (check_collision), past the start of the stage (as traffic)
+    int16_t fx = 0;
+    if (outrun.tick_frame && outrun.game_state == GS_INGAME && (oroad.road_pos >> 16) >= 0x80 && z16 >= 0x1D8)
+    {
+        const int16_t w  = (sprite->width >> 1) + (sprite->width >> 3) + (sprite->width >> 4);
+        const int16_t x1 = sprite->x - w;
+        const int16_t x2 = sprite->x + w;
+        if (x1 < 0 && x2 > 0)
+        {
+            collision_mask = roms.rom0p->read8(outrun.adr.traffic_props + 5);
+            int16_t d0 = (sprite->x < 0) ? -OCrash::SKID_RESET : OCrash::SKID_RESET;
+            if (config.engine.bumper)
+                d0 /= 3;
+            d0 += ocrash.skid_counter;
+            if (d0 <= OCrash::SKID_MAX && d0 >= -OCrash::SKID_MAX)
+                ocrash.skid_counter = d0;
+
+            int16_t speed = (int16_t) r.speed - 80;
+            if (speed < 0) speed = 0;
+            oinitengine.car_increment = (speed << 16) | (oinitengine.car_increment & 0xFFFF);
+            oferrari.car_inc_old = speed;
+            collision_traffic++;
+            fx = sound::REBOUND;
+        }
+    }
+    if (outrun.tick_frame)
+    {
+        if (!rival_fx && fx)
+            osoundint.queue_sound((uint8_t) fx);
+        rival_fx = (uint8_t) fx;
+    }
+
+    osprites.map_palette(sprite);
+    osprites.do_spr_order_shadows(sprite);
 }

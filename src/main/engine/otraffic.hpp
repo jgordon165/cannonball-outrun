@@ -48,6 +48,26 @@ public:
     // A vehicle's zoom from its size class (traffic props +6) and the zoom of its depth (0..0x7F)
     static uint8_t scale_zoom(uint8_t zoom_lookup, uint16_t road_priority);
 
+    // 2 player mode: the other player's car on this player's road, as traffic (drawn in its own look, run into
+    // as traffic is, and taken into account by the traffic around it)
+    struct Rival
+    {
+        bool show;           // on the same road
+        int64_t distance;    // its road position less this player's (ORoad::road_pos units): ahead > 0
+        int16_t car_x;       // its OInitEngine::car_x_pos
+        uint16_t speed;      // its OInitEngine::car_increment >> 16
+        uint32_t addr;       // its car's sprite: frame, palette, facing, zoom as drawn at its own place
+        uint16_t pal;
+        bool hflip;
+        uint8_t zoom;
+    };
+    void tick_rival(const Rival& r);
+    void hide_rival();
+    // Depth (z >> 16, 0x200 at the player's car) of a car the distance ahead: traffic closes on the player as
+    // z * (speed difference) / 2048 a tick while the road moves CAR_BASE_INC * speed, so depth falls by e for
+    // every CAR_BASE_INC * 2048 of road
+    static int32_t rival_depth(int64_t distance);
+
 private:
 	// -------------------------------------------------------------------------
 	// Function Holders
@@ -60,7 +80,9 @@ private:
     };
 
     // Onscreen traffic objects
-    oentry* traffic_adr[9];
+    oentry* traffic_adr[10]; // 8 traffic, the 2 player mode's other player, spare
+
+    uint8_t rival_fx;
 
     // Maximum number of on-screen enemies
     uint8_t max_traffic;

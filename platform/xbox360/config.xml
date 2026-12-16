@@ -334,7 +334,8 @@
     <!-- Enhancement: 2 Player Mode (Arcade mode). The attract screens offer 1 PLAYER or
          2 PLAYERS (left/right to choose, Start; player 2's Start picks 2 players). Two
          races at once, split screen, player 2 on the second controller: whoever gets
-         furthest before their time runs out wins. 0 = Off, 1 = On -->
+         furthest before their time runs out wins. On the same stage and route, each
+         sees the other's car on the road as traffic. 0 = Off, 1 = On -->
     <two_player>0</two_player>
     <!-- 2 Player Mode screens: 0 = side by side, 1 = one above the other -->
     <split_layout>0</split_layout>

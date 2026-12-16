@@ -21,6 +21,7 @@
 #include "sdl2/audio.hpp"
 #include "frontend/config.hpp" // fps
 #include "engine/audio/osoundint.hpp"
+#include "engine/otwoplayer.hpp"
 
 #ifdef COMPILE_SOUND_CODE
 
@@ -204,12 +205,22 @@ void Audio::tick()
     int16_t *ym_buffer  = osoundint.ym->get_buffer();
     int16_t *wav_buffer = wavfile.data;
 
+    // 2 player mode: player 2's engine and effects
+    SegaPCM* pcm2 = otwoplayer.second_pcm();
+    int16_t* pcm2_buffer = NULL;
+    if (pcm2 && pcm2->buffer_size == osoundint.pcm->buffer_size)
+    {
+        pcm2->stream_update();
+        pcm2_buffer = pcm2->get_buffer();
+    }
+
     int samples_written = osoundint.pcm->buffer_size;
 
     // And mix them into the mix_buffer
     for (int i = 0; i < samples_written; i++)
     {
         int32_t mix_data = wav_buffer[wavfile.pos] + pcm_buffer[i] + ym_buffer[i];
+        if (pcm2_buffer) mix_data += pcm2_buffer[i];
 
         // Clip mix data
         if (mix_data > INT16_MAX) mix_data = INT16_MAX;

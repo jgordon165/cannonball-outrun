@@ -71,6 +71,7 @@ public:
     const static uint8_t SPRITE_CRASH_PASS2_S  = SPRITE_ENTRIES + 20;
 
     const static uint8_t SPRITE_FLAG  = SPRITE_ENTRIES + 21;    // Flag Man
+    const static uint8_t SPRITE_RIVAL = SPRITE_ENTRIES + 22;    // 2 player mode: the other player's car
 
 	// Jump Table Sprite Entries
 	oentry jump_table[JUMP_ENTRIES_TOTAL]; 

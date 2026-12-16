@@ -17,9 +17,10 @@ OHiScore ohiscore;
 
 OHiScore::OHiScore(void)
 {
-    defer_save = false;
-    preset     = false;
-    preset_pos = -1;
+    defer_save  = false;
+    preset      = false;
+    preset_pos  = -1;
+    preset_tune = true;
 }
 
 OHiScore::~OHiScore(void)
@@ -109,7 +110,7 @@ void OHiScore::tick()
             if (preset)
             {
                 score_pos = preset_pos;
-                if (score_pos != -1)
+                if (score_pos != -1 && preset_tune)
                 {
                     osoundint.queue_sound(sound::PCM_WAVE);
                     osoundint.queue_sound(sound::MUSIC_LASTWAVE);
@@ -227,10 +228,11 @@ int OHiScore::insert_entry(const score_entry& entry)
     return pos;
 }
 
-void OHiScore::preset_entry(int pos)
+void OHiScore::preset_entry(int pos, bool tune)
 {
-    preset     = true;
-    preset_pos = (int8_t) pos;
+    preset      = true;
+    preset_pos  = (int8_t) pos;
+    preset_tune = tune;
 }
 
 // Set Table Position To Display Score From. Store Result in $26

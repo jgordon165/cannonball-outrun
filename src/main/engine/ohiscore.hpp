@@ -51,8 +51,8 @@ public:
     // Returns its position, or -1 if it is not a high score.
     int insert_entry(const score_entry& entry);
     // The next name entry (init() clears it) uses this position, already in the table (-1: no entry): no
-    // search, no insert
-    void preset_entry(int pos);
+    // search, no insert. tune: the new high score's tune, as an entry has.
+    void preset_entry(int pos, bool tune = true);
     // Leave saving the table to the caller (the 2 player mode merges both players' initials first)
     bool defer_save;
     // The position being entered (-1 for none), and whether name entry has finished
@@ -62,6 +62,7 @@ public:
 private:
     int8_t preset_pos;
     bool preset;
+    bool preset_tune;
     const static uint16_t TILE_PROPS = 0x8030;
 
     // +C : Best OutRunners State

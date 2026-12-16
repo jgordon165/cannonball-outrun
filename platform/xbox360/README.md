@@ -107,7 +107,8 @@ ctest --test-dir build/be
 **2 Player Mode** (Settings > Engine > Enhancements > 2 PLAYER MODE): the second controller is player 2's, with
 the same layout (its Back doesn't open the menu). On the attract screens, left/right picks 1 PLAYER or 2 PLAYERS and
 Start begins; player 2's Start picks 2 players. The two races share the screen, side by side or one above the other
-(2 PLAYER SCREENS), each at the arcade's resolution (hi-res is halved for it).
+(2 PLAYER SCREENS), each at the arcade's resolution (hi-res is halved for it). The second controller is only read
+with the mode on, and while it's unplugged only once a second.
 
 Settings live in `config.xml` beside the `.xex`; the menu saves there, and high scores go beside it. A
 `dashboard.txt` beside `default.xex` holding a `.xex` path (for example `usb:\Aurora\Aurora.xex`) makes QUIT start
