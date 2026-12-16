@@ -1,10 +1,10 @@
-// Car Select's centring (OCarSelect::set_frame), course map car (map_car) and the sprite measurement they use (OSprites::measure,
+// Car Select's placement (OCarSelect::set_frame), course map car (map_car) and the sprite measurement they use (OSprites::measure,
 // hwsprites::render_single), on synthetic sprites drawn by the real sprite renderer:
 //   - a vehicle frame whose opaque pixels sit left of its box's centre (as traffic frames are drawn off centre)
 //   - a wider, centred block
 // Checks: measurement finds the opaque pixels, mirrored or not, and follows the sprite's x both ways (the renderer
-// draws sprites left of centre right to left); set_frame's x puts the chosen vehicle's pixels on the car's centre,
-// plus the lean; measuring leaves the frame as it was.
+// draws sprites left of centre right to left); set_frame's x puts the chosen vehicle's body where the Ferrari frame's
+// body would be, following the Ferrari's own x offset; measuring leaves the frame as it was.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -94,8 +94,33 @@ int main(int, char**)
     outrun.adr.traffic_data  = TRAFFIC_DATA;
     outrun.adr.sprite_ferrari_frames = 0x31000;
 
-    // Width/height table: every box 32 pixels
+    // Width/height table, as the ROM's: each zoom's box as wide as the hardware draws a 32-pixel row at that zoom.
+    // (The hardware places sprites drawn right to left, left of centre, by this width, so it has to match.)
+    // The index is worked out as OSprites::build_hwsprite does, for these frames' headers (size lookups 0).
     for (uint32_t a = WH_TABLE; a < WH_TABLE + 0x10000; a++) put8(a, 32);
+    int clashes = 0;
+    std::vector<int> wh(0x10000, -1);
+    for (int z = 1; z < 0x100; z++)
+    {
+        const uint16_t* zl = &ZOOM_LOOKUP[z * 4];
+        uint16_t d0 = (uint16_t) (oentry::BOTTOM | (z << 8));
+        const bool top = d0 & 0x8000;
+        d0 &= 0x7FFF;
+        if (!top) { if (zl[2] != SIZE1) d0 = (uint16_t) (zl[1] + 0x4000); }
+        else d0 &= 0x7C00;
+        const int index = d0 & 0xFF00;
+        int hz = zl[0] < 0x40 ? 0x40 : zl[0];
+        int drawn = 0, xacc = 0;
+        for (int px = 0; px < 32; px++)
+        {
+            while (xacc < 0x200) { drawn++; xacc += hz; }
+            xacc -= 0x200;
+        }
+        if (wh[index] >= 0 && wh[index] != drawn) clashes++;
+        wh[index] = drawn;
+        put8(WH_TABLE + index, (uint8_t) drawn);
+    }
+    std::printf("width table: %d zooms sharing an entry with a different width\n", clashes);
 
     // Vehicle pixels: opaque at 4..15 of a 32-pixel row (left of centre). The other: opaque at 6..25 (centred)
     const uint32_t VEHICLE[WORDS] = { 0x0F002222, 0x22222222, 0x00000000, 0x000000F0 };
@@ -188,36 +213,51 @@ int main(int, char**)
         CHECK(-at0 + m >= -1 && -at0 + m <= 1);
     }
 
-    // The chosen vehicle, straight ahead (as when it's chosen): set_frame's x is minus its pixels' centre, at the
-    // vehicle's zoom (the traffic code's alongside size), mirrored or not
+    // The Ferrari stand-in frames: centred (the block), and one whose body sits right of its x (the vehicle's
+    // pattern mirrored), as a turned Ferrari frame's might
+    const uint32_t FERRARI_OFF = 0x30600;
+    put_header(FERRARI_OFF, 0x100);
+    int fc, fw, oc, ow;
+    CHECK(centre(FERRARI_HEADER, 0x7F, false, 0, fc, fw));
+    CHECK(centre(FERRARI_OFF, 0x7F, true, 0, oc, ow));
+    CHECK(oc > 2);
+
+    // The chosen vehicle: its body lands where the Ferrari frame's body would, as a shift from the car's centre scaled
+    // by the vehicle's width over the Ferrari's (so a smaller car slides less, the same amount for its size), at the
+    // vehicle's zoom (the traffic code's alongside size), mirrored or not, in each view
     oentry* car = oferrari.spr_ferrari;
     ocarselect.reset();
     ocarselect.active = true;
+    struct Case { uint32_t ferrari; bool mirrored; int turn; int16_t x_off; int body; };
+    const Case cases[] = {
+        { FERRARI_HEADER, false, 0, 0, fc },       // straight ahead, as when chosen: dead centre
+        { FERRARI_HEADER, true,  0, 0, fc },
+        { FERRARI_HEADER, false, 1, 6, 6 + fc },   // the Ferrari's frame shifted by its x offset
+        { FERRARI_OFF,    true,  2, -9, -9 + oc }, // a frame whose body is off centre: the vehicle's body follows it
+    };
+    int slid[4] = {};
     for (int vehicle = 1; vehicle <= 3; vehicle++)
     {
         ocarselect.choose(vehicle, 0);
-        for (int mirrored = 0; mirrored < 2; mirrored++)
+        int sm, vw;
+        CHECK(centre(VEHICLE_HEADER, ocarselect.vehicle_zoom(), false, 0, sm, vw));
+        for (const Case& c : cases)
         {
-            car->control = mirrored ? OSprites::HFLIP : 0;
-            const int16_t x = ocarselect.set_frame(car, 0, false);
+            car->control = c.mirrored ? OSprites::HFLIP : 0;
+            const int16_t x = ocarselect.set_frame(car, c.turn, false, c.ferrari, c.x_off);
+            CHECK(ocarselect.view() == c.turn);
             CHECK(car->zoom == ocarselect.vehicle_zoom());
             int m, w;
-            CHECK(centre(car->addr, car->zoom, mirrored != 0, 0, m, w));
-            std::printf("vehicle %d%s: zoom 0x%02X, pixels' centre %+d, x %+d\n", vehicle, mirrored ? " mirrored" : "",
-                car->zoom, m, x);
-            CHECK(x == -m);
+            CHECK(centre(car->addr, car->zoom, c.mirrored, x, m, w));
+            const double expect = c.body * (double) vw / fw;
+            std::printf("vehicle %d (width %d, Ferrari %d), view %d%s: x %+d, body at %+d (Ferrari's %+d, scaled %+.1f)\n",
+                vehicle, vw, fw, c.turn, c.mirrored ? " mirrored" : "", x, x + m, c.body, expect);
+            CHECK(x + m >= expect - 1.5 && x + m <= expect + 1.5);
+            if (c.x_off == 6) slid[vehicle] = x + m;
         }
     }
-
-    // Turned to full lock: the full view's centre, plus the 4-pixel lean
-    ocarselect.choose(2, 0);
-    car->control = 0;
-    int16_t x = 0;
-    for (int i = 0; i < 8; i++) x = ocarselect.set_frame(car, 0x20, false);
-    CHECK(ocarselect.view() == 2);
-    int m, w;
-    CHECK(centre(car->addr, car->zoom, false, 0, m, w));
-    CHECK(x == -m + 4);
+    // Bigger vehicles slide further for the same Ferrari frame
+    CHECK(slid[1] <= slid[2] && slid[2] <= slid[3] && slid[1] < slid[3]);
 
     // The course map: the chosen vehicle in the minicar's place, as wide as it, centred where it is, in its colour;
     // the full-turn view heading right, straight on heading up or down. Ferrari: the minicar left alone.

@@ -32,15 +32,6 @@ static const int ROW_HELP1  = 15;
 static const int ROW_HELP2  = 16;
 static const int TEXT_WIDTH = 32;
 
-// Turning: the view (straight, right, rightmost) follows the steering, -0x20..0x20, one view at a time with a
-// tick or two in each, so it passes through the middle view rather than jumping; a little hysteresis keeps it
-// from flickering at a boundary. The middle view comes in early, the full one near full lock.
-static const int VIEW1_ON  = 0x08, VIEW1_OFF = 0x05;
-static const int VIEW2_ON  = 0x17, VIEW2_OFF = 0x13;
-static const int VIEW_STEP_TICKS = 2;
-// And the car leans with the steering, up to this many pixels, so it moves smoothly between the views
-static const int LEAN = 4;
-
 // The crash's frames, as the chosen vehicle: it turns through its views in step with them
 static const struct { int8_t frame; bool mirror; } SPIN[] =
 {
@@ -60,9 +51,12 @@ OCarSelect::OCarSelect()
     std::memset(centred, 0, sizeof(centred));
     std::memset(map_fit, 0, sizeof(map_fit));
     car_zoom = 0x7F;
+    slide_num = slide_den = 1;
     fitted = false;
     fitted_car = -1;
-    level = level_ticks = 0;
+    level = 0;
+    ferrari_count = 0;
+    std::memset(ferrari_frames, 0, sizeof(ferrari_frames));
 }
 
 // The vehicles and their colours, from the traffic property table:
@@ -118,7 +112,7 @@ void OCarSelect::choose(int vehicle, int c)
     std::memset(&player, 0, sizeof(player));
     std::memset(&crash, 0, sizeof(crash));
     if (vehicle != fitted_car) fitted = false;
-    level = level_ticks = 0; // shown facing straight ahead
+    level = 0; // shown facing straight ahead
 }
 
 void OCarSelect::apply_ferrari_colour()
@@ -201,6 +195,21 @@ void OCarSelect::fit()
     fitted_car = car;
     std::memset(centred, 0, sizeof(centred));
     car_zoom = OTraffic::scale_zoom(list[car].zoom_lookup, 0x7F);
+
+    // The slide scale: the vehicle's straight frame against the Ferrari's straight, level frame
+    slide_num = slide_den = 1;
+    oentry e;
+    std::memset(&e, 0, sizeof(e));
+    e.draw_props = oentry::BOTTOM;
+    int16_t fl, fr, vl, vr;
+    e.addr = roms.rom0p->read32(outrun.adr.sprite_ferrari_frames + 8);
+    e.zoom = 0x7F;
+    if (!osprites.measure(e, fl, fr)) return;
+    e.addr = frame_addr(1, false);
+    e.zoom = car_zoom;
+    if (!osprites.measure(e, vl, vr)) return;
+    slide_num = vr - vl + 1;
+    slide_den = fr - fl + 1;
 }
 
 // x to add so a frame's opaque pixels sit centred on the sprite's x (the Ferrari's frames are offset by their own
@@ -229,28 +238,40 @@ uint8_t OCarSelect::zoom(uint8_t base) const
     return OTraffic::scale_zoom(list[car].zoom_lookup, base);
 }
 
-int16_t OCarSelect::set_frame(oentry* sprite, int steer, bool uphill)
+bool OCarSelect::ferrari_centre(uint32_t frame, bool mirrored, int16_t& centre)
+{
+    for (int i = 0; i < ferrari_count; i++)
+        if (ferrari_frames[i].addr == frame && ferrari_frames[i].mirrored == mirrored)
+        {
+            centre = ferrari_frames[i].centre;
+            return ferrari_frames[i].measured;
+        }
+
+    oentry e;
+    std::memset(&e, 0, sizeof(e));
+    e.addr = frame;
+    e.zoom = 0x7F; // the Ferrari's zoom
+    e.draw_props = oentry::BOTTOM;
+    if (mirrored) e.control |= OSprites::HFLIP;
+    int16_t left = 0, right = 0;
+    const bool measured = osprites.measure(e, left, right);
+    centre = measured ? (int16_t) ((left + right) / 2) : 0;
+    if (ferrari_count < FERRARI_FRAMES)
+        ferrari_frames[ferrari_count++] = { frame, mirrored, measured, centre };
+    return measured;
+}
+
+int16_t OCarSelect::set_frame(oentry* sprite, int turn, bool uphill, uint32_t ferrari_frame, int16_t ferrari_x)
 {
     if (!custom()) return 0;
     fit();
 
-    const int mag = steer < 0 ? -steer : steer;
-    int target = level;
-    switch (level)
-    {
-        case 0: target = mag >= VIEW2_ON ? 2 : mag >= VIEW1_ON ? 1 : 0; break;
-        case 1: target = mag >= VIEW2_ON ? 2 : mag < VIEW1_OFF ? 0 : 1; break;
-        case 2: target = mag < VIEW1_OFF ? 0 : mag < VIEW2_OFF ? 1 : 2; break;
-    }
-    if (target == level)
-        level_ticks = 0;
-    else if (++level_ticks >= VIEW_STEP_TICKS)
-    {
-        level += target > level ? 1 : -1;
-        level_ticks = 0;
-    }
+    if (turn < 0) turn = 0;
+    if (turn > 2) turn = 2;
+    level = turn;
+    const bool ferrari_mirrored = (sprite->control & OSprites::HFLIP) != 0;
 
-    const int frame = 1 + level;
+    const int frame = 1 + turn;
     sprite->addr = frame_addr(frame, uphill);
     sprite->zoom = car_zoom;
     // Traffic frames face right unmirrored, as the Ferrari's do; config.xml's
@@ -260,11 +281,19 @@ int16_t OCarSelect::set_frame(oentry* sprite, int steer, bool uphill)
     player.addr = sprite->addr;
     player.zoom = sprite->zoom;
 
+    // Where the Ferrari's body would be for this frame (its x offset plus where the body sits in its image), as a
+    // shift from the car's centre scaled to the vehicle's size; the vehicle's own body centred there. Without sprite
+    // data to measure, centred.
     const bool mirrored = (sprite->control & OSprites::HFLIP) != 0;
-    int lean = steer * LEAN / 0x20;
-    if (lean > LEAN) lean = LEAN;
-    if (lean < -LEAN) lean = -LEAN;
-    return (int16_t) (centre_of(frame, uphill, mirrored, sprite->addr) + lean);
+    const int16_t to_centre = centre_of(frame, uphill, mirrored, sprite->addr);
+    int16_t body;
+    if (ferrari_centre(ferrari_frame, ferrari_mirrored, body))
+    {
+        const int shift = ferrari_x + body;
+        const int scaled = (shift * slide_num + (shift >= 0 ? slide_den / 2 : -(slide_den / 2))) / slide_den;
+        return (int16_t) (scaled + to_centre);
+    }
+    return to_centre;
 }
 
 void OCarSelect::set_palette(oentry* sprite, int wheel)
