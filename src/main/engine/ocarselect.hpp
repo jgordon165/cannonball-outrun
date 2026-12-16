@@ -51,10 +51,14 @@ public:
     // Is the player in a traffic vehicle (not the Ferrari)?
     bool custom() const { return active && car > 0; }
 
-    // The player's car sprite this tick. steer: the Ferrari code's steering for its frame choice, -0x20 (full left)
-    // to 0x20 (full right), 0 at a standstill; OFerrari has set HFLIP for left. uphill: the road ahead climbs.
-    // Returns the x offset to draw it at: the frame's opaque pixels centred, plus a lean with the steering.
-    int16_t set_frame(oentry* sprite, int steer, bool uphill);
+    // The player's car sprite this tick, following the Ferrari's frame as OFerrari chose it:
+    //   turn           the Ferrari's turn level: 0 straight, 1 part turned, 2 fully turned (HFLIP set for left)
+    //   uphill         the road ahead climbs (the vehicle's uphill frames)
+    //   ferrari_frame  the Ferrari frame it would draw, and ferrari_x the x offset it would draw it at
+    // Returns the x offset for the vehicle: the Ferrari body's shift from the car's centre for this frame, scaled to
+    // the vehicle's size (so a smaller car slides the same amount relative to its width), then the vehicle's own
+    // body centred on that. Dead centre straight ahead.
+    int16_t set_frame(oentry* sprite, int turn, bool uphill, uint32_t ferrari_frame, int16_t ferrari_x);
     // The palette, with the wheel animation (0 or 1) traffic cycles through
     void set_palette(oentry* sprite, int wheel);
 
@@ -67,12 +71,15 @@ public:
     bool vflip(const oentry* sprite) const;
 
     // The course map's car (OMap's minicar) as the chosen vehicle. minicar: the frame the map chose (its right, up
-    // or down frame), drawn at minicar_zoom. Sets the sprite's frame, zoom, facing and colour; returns the x offset
+    // or down frame), drawn at minicar_zoom; each direction has its own view of the vehicle (full turn, part turn,
+    // straight), so it changes with every change of direction as the minicar does. Sets the sprite's frame, zoom, facing and colour; returns the x offset
     // that puts the vehicle's pixels where the minicar's would be. The vehicle is shrunk to the minicar's width.
     int16_t map_car(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom);
 
     // The turning view shown (0 straight, 1 right, 2 rightmost) and the zoom the vehicle is drawn at
     int view() const { return level; }
+    // The centre of a Ferrari frame's body relative to its x, as measured (false if it couldn't be)
+    bool ferrari_centre(uint32_t frame, bool mirrored, int16_t& centre);
     uint8_t vehicle_zoom() const { return car_zoom; }
 
     // Choices, for tests and the HUD
@@ -100,14 +107,28 @@ private:
 
     // Size (the traffic code's alongside size) and centring (measured with the sprite renderer) for the current vehicle
     uint8_t car_zoom;
+    // The Ferrari's sideways shift as it turns, scaled to this vehicle: its straight frame's visible width over the
+    // Ferrari's (1/1 when they couldn't be measured)
+    int slide_num, slide_den;
     bool fitted;
     int fitted_car;
     int16_t centre[4][2][2]; // [frame][uphill][mirrored]: x to add to centre its opaque pixels
     bool centred[4][2][2];
 
-    // Turning: the view shown steps towards the steering's one view at a time
+    // The view shown (the Ferrari's turn level)
     int level;
-    int level_ticks;
+
+    // Ferrari frames measured so far: where their bodies sit
+    struct FerrariFrame
+    {
+        uint32_t addr;
+        bool mirrored;
+        bool measured;
+        int16_t centre;
+    };
+    static const int FERRARI_FRAMES = 32;
+    FerrariFrame ferrari_frames[FERRARI_FRAMES];
+    int ferrari_count;
 
     // What filter() last made a sprite, to spot frames set elsewhere: the player's car
     // (OFerrari's sprite) and the crash sequence's own copy of it (OCrash's sprite)
