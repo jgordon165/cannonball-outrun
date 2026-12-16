@@ -58,6 +58,7 @@ OCarSelect::OCarSelect()
     std::memset(list, 0, sizeof(list));
     std::memset(centre, 0, sizeof(centre));
     std::memset(centred, 0, sizeof(centred));
+    std::memset(map_fit, 0, sizeof(map_fit));
     car_zoom = 0x7F;
     fitted = false;
     fitted_car = -1;
@@ -331,6 +332,71 @@ void OCarSelect::swap(oentry* sprite, Track& track, bool turning)
         remap = true;
     }
     if (remap) osprites.map_palette(sprite);
+}
+
+// ------------------------------------------------------------------------------------------------
+// The course map
+// ------------------------------------------------------------------------------------------------
+
+static bool measure_frame(uint32_t addr, uint8_t zoom, uint8_t draw_props, bool mirrored, int16_t& left, int16_t& right)
+{
+    oentry e;
+    std::memset(&e, 0, sizeof(e));
+    e.addr = addr;
+    e.zoom = zoom;
+    e.draw_props = draw_props;
+    if (mirrored) e.control |= OSprites::HFLIP;
+    return osprites.measure(e, left, right);
+}
+
+int16_t OCarSelect::map_car(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom)
+{
+    if (!custom()) return 0;
+
+    // The minicar has right, up and down frames; the vehicle has rear views only: turned fully to the right for
+    // heading right, straight on for up and down
+    const int dir = minicar == outrun.adr.sprite_minicar_right ? 0 : minicar == outrun.adr.sprite_minicar_down ? 2 : 1;
+    const int frame = dir == 0 ? 3 : 1;
+    const uint32_t addr = frame_addr(frame, false);
+    const bool mirrored = config.engine.car_select_mirror && frame != 1;
+    MapFit& f = map_fit[dir];
+
+    if (!f.valid || f.vehicle != car || f.minicar != minicar)
+    {
+        f.valid = true;
+        f.vehicle = car;
+        f.minicar = minicar;
+        f.zoom = minicar_zoom >= 0x20 ? (uint8_t) (minicar_zoom / 3) : minicar_zoom; // without sprite data
+        f.x = 0;
+
+        // The minicar's width and centre; the zoom giving the vehicle the same width; the offset matching centres
+        int16_t ml, mr;
+        if (measure_frame(minicar, minicar_zoom, sprite->draw_props, (sprite->control & OSprites::HFLIP) != 0, ml, mr))
+        {
+            const int target = mr - ml + 1;
+            int lo = 1, hi = 0xFF;
+            int16_t l, r;
+            while (lo < hi)
+            {
+                const int mid = (lo + hi) / 2;
+                if (measure_frame(addr, (uint8_t) mid, sprite->draw_props, mirrored, l, r) && r - l + 1 >= target)
+                    hi = mid;
+                else
+                    lo = mid + 1;
+            }
+            f.zoom = (uint8_t) lo;
+            if (measure_frame(addr, f.zoom, sprite->draw_props, mirrored, l, r))
+                f.x = (int16_t) ((ml + mr) / 2 - (l + r) / 2);
+        }
+    }
+
+    sprite->addr = addr;
+    sprite->zoom = f.zoom;
+    if (mirrored) sprite->control |= OSprites::HFLIP;
+    else          sprite->control &= ~OSprites::HFLIP;
+    sprite->pal_src = list[car].pal[colour];
+    osprites.map_palette(sprite);
+    return f.x;
 }
 
 // ------------------------------------------------------------------------------------------------

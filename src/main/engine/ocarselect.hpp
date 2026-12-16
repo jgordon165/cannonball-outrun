@@ -63,6 +63,11 @@ public:
     // Ferrari frame set elsewhere (the crash and ending sequences).
     bool filter(oentry* sprite);
 
+    // The course map's car (OMap's minicar) as the chosen vehicle. minicar: the frame the map chose (its right, up
+    // or down frame), drawn at minicar_zoom. Sets the sprite's frame, zoom, facing and colour; returns the x offset
+    // that puts the vehicle's pixels where the minicar's would be. The vehicle is shrunk to the minicar's width.
+    int16_t map_car(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom);
+
     // The turning view shown (0 straight, 1 right, 2 rightmost) and the zoom the vehicle is drawn at
     int view() const { return level; }
     uint8_t vehicle_zoom() const { return car_zoom; }
@@ -114,6 +119,17 @@ private:
     Track player, crash;
 
     void swap(oentry* sprite, Track& track, bool turning);
+
+    // map_car's size and placement per map direction (right, up, down), for one vehicle
+    struct MapFit
+    {
+        bool valid;
+        int vehicle;
+        uint32_t minicar;
+        uint8_t zoom;
+        int16_t x;
+    };
+    MapFit map_fit[3];
 
     void build();
     void fit();

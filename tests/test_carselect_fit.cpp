@@ -1,4 +1,4 @@
-// Car Select's centring (OCarSelect::set_frame) and the sprite measurement it uses (OSprites::measure,
+// Car Select's centring (OCarSelect::set_frame), course map car (map_car) and the sprite measurement they use (OSprites::measure,
 // hwsprites::render_single), on synthetic sprites drawn by the real sprite renderer:
 //   - a vehicle frame whose opaque pixels sit left of its box's centre (as traffic frames are drawn off centre)
 //   - a wider, centred block
@@ -97,13 +97,18 @@ int main(int, char**)
     // Width/height table: every box 32 pixels
     for (uint32_t a = WH_TABLE; a < WH_TABLE + 0x10000; a++) put8(a, 32);
 
-    // Vehicle pixels: opaque at 8..11 of a 32-pixel row (left of centre). The other: opaque at 10..21 (centred)
-    const uint32_t VEHICLE[WORDS] = { 0x0F000000, 0x22220000, 0x00000000, 0x000000F0 };
-    const uint32_t FERRARI[WORDS] = { 0x0F000000, 0x00333333, 0x33333300, 0x000000F0 };
+    // Vehicle pixels: opaque at 4..15 of a 32-pixel row (left of centre). The other: opaque at 6..25 (centred)
+    const uint32_t VEHICLE[WORDS] = { 0x0F002222, 0x22222222, 0x00000000, 0x000000F0 };
+    const uint32_t FERRARI[WORDS] = { 0x0F000033, 0x33333333, 0x33333333, 0x330000F0 };
     roms.sprites.init(0x100000);
     std::memset(roms.sprites.rom, 0, 0x100000);
     put_sprite(0x100, VEHICLE);
     put_sprite(0x400, FERRARI);
+    // The map's minicar: smaller than the vehicle (opaque at 12..19, centred), as the ROM's is beside a traffic
+    // frame. (These test sprites have no real smaller versions, so the renderer can only halve them: the ROM's
+    // smaller versions shrink further.)
+    const uint32_t MINICAR[WORDS] = { 0x0F000000, 0x00004444, 0x44440000, 0x000000F0 };
+    put_sprite(0x700, MINICAR);
     const uint32_t VEHICLE_HEADER = 0x30000, FERRARI_HEADER = 0x30100;
     put_header(VEHICLE_HEADER, 0x100);
     put_header(FERRARI_HEADER, 0x400);
@@ -119,9 +124,20 @@ int main(int, char**)
         put8(p + 6, (uint8_t) (gfx * 2));
         put8(p + 7, (uint8_t) gfx);
     }
+    // (the full-turn view, slot 3, is a copy at its own address, to tell the views apart)
+    const uint32_t VEHICLE_FULL = 0x30200;
+    put_header(VEHICLE_FULL, 0x100);
     for (int gfx = 0; gfx < 3; gfx++)
         for (int slot = 0; slot < 8; slot++)
-            put32(outrun.adr.traffic_data + (gfx << 5) + (slot << 2), VEHICLE_HEADER);
+            put32(outrun.adr.traffic_data + (gfx << 5) + (slot << 2), (slot & 3) == 3 ? VEHICLE_FULL : VEHICLE_HEADER);
+
+    // The course map's minicar, one header per direction
+    outrun.adr.sprite_minicar_right = 0x30300;
+    outrun.adr.sprite_minicar_up    = 0x30400;
+    outrun.adr.sprite_minicar_down  = 0x30500;
+    put_header(outrun.adr.sprite_minicar_right, 0x700);
+    put_header(outrun.adr.sprite_minicar_up, 0x700);
+    put_header(outrun.adr.sprite_minicar_down, 0x700);
 
     roms.tiles.init(0x30000);
     roms.road.init(0x10000);
@@ -143,7 +159,7 @@ int main(int, char**)
     CHECK(std::memcmp(before.data(), video.pixels, before.size() * 2) == 0);
     int fmid = 0, fwidth = 0;
     CHECK(centre(FERRARI_HEADER, 0x7F, false, 0, fmid, fwidth));
-    CHECK(fwidth > width * 2 && fmid >= -1 && fmid <= 1);
+    CHECK(fwidth > width && fmid >= -1 && fmid <= 1);
     // Wider at a bigger zoom
     int mid2, width2;
     CHECK(centre(VEHICLE_HEADER, 0xC0, false, 0, mid2, width2) && width2 > width);
@@ -202,6 +218,42 @@ int main(int, char**)
     int m, w;
     CHECK(centre(car->addr, car->zoom, false, 0, m, w));
     CHECK(x == -m + 4);
+
+    // The course map: the chosen vehicle in the minicar's place, as wide as it, centred where it is, in its colour;
+    // the full-turn view heading right, straight on heading up or down. Ferrari: the minicar left alone.
+    {
+        oentry mini;
+        std::memset(&mini, 0, sizeof(mini));
+        mini.draw_props = oentry::BOTTOM;
+        const uint8_t MINI_ZOOM = 0x7F;
+        int mm, mw;
+        CHECK(centre(outrun.adr.sprite_minicar_right, MINI_ZOOM, false, 0, mm, mw));
+        const uint32_t dirs[3] = { outrun.adr.sprite_minicar_right, outrun.adr.sprite_minicar_up, outrun.adr.sprite_minicar_down };
+        for (int vehicle = 1; vehicle <= 3; vehicle++)
+        {
+            ocarselect.choose(vehicle, 1);
+            for (int d = 0; d < 3; d++)
+            {
+                mini.addr = dirs[d];
+                mini.zoom = MINI_ZOOM;
+                const int16_t dx = ocarselect.map_car(&mini, dirs[d], MINI_ZOOM);
+                CHECK(mini.addr == (d == 0 ? VEHICLE_FULL : VEHICLE_HEADER));
+                CHECK(mini.zoom < MINI_ZOOM);
+                int vm, vw;
+                CHECK(centre(mini.addr, mini.zoom, false, dx, vm, vw));
+                std::printf("map, vehicle %d, direction %d: zoom 0x%02X, width %d (minicar %d), centre %+d (minicar %+d)\n",
+                    vehicle, d, mini.zoom, vw, mw, dx + vm, mm);
+                CHECK(vw >= mw && vw <= mw + 1);
+                CHECK(dx + vm >= mm - 1 && dx + vm <= mm + 1);
+                CHECK(mini.pal_src == 0x40 + 2 * (vehicle - 1 + 3)); // its second colour
+            }
+        }
+        ocarselect.choose(0, 0);
+        mini.addr = outrun.adr.sprite_minicar_up;
+        mini.zoom = MINI_ZOOM;
+        CHECK(ocarselect.map_car(&mini, mini.addr, MINI_ZOOM) == 0);
+        CHECK(mini.addr == outrun.adr.sprite_minicar_up && mini.zoom == MINI_ZOOM);
+    }
 
     std::printf(failures ? "car select fit: %d failures\n" : "car select fit: ok\n", failures);
     return failures ? 1 : 0;
