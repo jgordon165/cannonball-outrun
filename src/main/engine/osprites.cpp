@@ -780,6 +780,16 @@ bool OSprites::build_hwsprite(oentry* input, osprite* output)
     // -------------------------------------------------------------------------
     output->set_pitch(roms.rom0p->read8(src_offsets + 5) << 1);
     output->set_priority(input->shadow << 4); // todo: where does this get set?
+
+    // Car Select enhancement: upside down (the chosen vehicle tumbling in a crash). The hardware draws rows
+    // bottom to top from the sprite's lowest row: the same rows of the screen, the image turned over. Not when the
+    // top is clipped off screen (the rows skipped would be the wrong end).
+    if (sprite_y1 >= 256 && ocarselect.vflip(input))
+    {
+        const uint16_t rows = output->data[5] >> 8;
+        output->data[0] = (output->data[0] & 0xFE00) | ((output->data[0] + rows) & 0x1FF);
+        output->data[4] &= ~0x8000;
+    }
     return true;
 }
 

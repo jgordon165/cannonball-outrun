@@ -32,11 +32,46 @@ static const int ROW_HELP1  = 15;
 static const int ROW_HELP2  = 16;
 static const int TEXT_WIDTH = 32;
 
-// The crash's frames, as the chosen vehicle: it turns through its views in step with them
-static const struct { int8_t frame; bool mirror; } SPIN[] =
+// Crash sequences. The vehicles have three rear views (straight, part turned, fully turned) and no crash frames,
+// so each kind of crash is made from those views, mirrored and turned over (the sprite hardware can draw a sprite
+// upside down). A sequence steps each time the Ferrari's crash animation changes frame, so it keeps that
+// animation's pace, and the crash code's own position, height and zoom carry the car along as they would the
+// Ferrari.
+struct Pose { int8_t frame; bool mirror; bool upside_down; };
+
+// Spin (hitting traffic, or a medium-speed collision): round through every view, one way then the other side
+static const Pose SPIN[] =
 {
-    { 1, false }, { 2, false }, { 3, false }, { 3, true }, { 2, true }, { 1, true },
+    { 1, false, false }, { 2, false, false }, { 3, false, false }, { 3, true, false }, { 2, true, false }, { 1, true, false },
 };
+// Flip (hitting scenery fast): end over end through the air: upright, side on, upside down, side on upside down
+static const Pose TUMBLE[] =
+{
+    { 1, false, false }, { 3, false, false }, { 1, false, true }, { 3, true, true },
+};
+// Down again after a flip: upright, part turned as it slides to a stop
+static const Pose LANDED[] =
+{
+    { 2, false, false },
+};
+// Bump (a slow knock): a wobble either side of straight
+static const Pose WOBBLE[] =
+{
+    { 1, false, false }, { 2, false, false }, { 1, false, false }, { 2, true, false },
+};
+
+static const Pose* sequence_poses(int kind, int& count)
+{
+    switch (kind)
+    {
+        case 1: count = (int) (sizeof(SPIN) / sizeof(SPIN[0]));     return SPIN;
+        case 2: count = (int) (sizeof(TUMBLE) / sizeof(TUMBLE[0])); return TUMBLE;
+        case 3: count = (int) (sizeof(LANDED) / sizeof(LANDED[0])); return LANDED;
+        case 4: count = (int) (sizeof(WOBBLE) / sizeof(WOBBLE[0])); return WOBBLE;
+    }
+    count = 0;
+    return nullptr;
+}
 
 OCarSelect::OCarSelect()
 {
@@ -323,29 +358,65 @@ bool OCarSelect::filter(oentry* sprite)
     return true;
 }
 
-// Puts the chosen vehicle in place of a Ferrari frame set elsewhere. With turning, it steps through the
-// vehicle's views each time the other code changes frame (spinning, flipping); otherwise it faces ahead.
-// The other code's zoom (a crash grows and shrinks the car) is kept, scaled to the vehicle's size.
-void OCarSelect::swap(oentry* sprite, Track& track, bool turning)
+// Which sequence fits the crash under way. A spin from hitting traffic happens with no crash state set.
+int OCarSelect::sequence_for(bool crashing) const
+{
+    if (!crashing) return SEQ_NONE;
+    if (ocrash.is_flip_crash())
+    {
+        if (ocrash.crash_state == 2) return SEQ_TUMBLE;   // in the air
+        if (ocrash.crash_state >= 3) return SEQ_LANDED;   // sliding, smoke, the pan back to the road
+    }
+    if (ocrash.is_bump() && ocrash.crash_state != 0 && ocrash.spin_control1 == 0) return SEQ_WOBBLE;
+    return SEQ_SPIN;
+}
+
+bool OCarSelect::vflip(const oentry* sprite) const
+{
+    if (!custom()) return false;
+    if (sprite == ocrash.spr_ferrari)   return crash.vflip;
+    if (sprite == oferrari.spr_ferrari) return player.vflip;
+    return false;
+}
+
+// Puts the chosen vehicle in place of a Ferrari frame set elsewhere. In a crash (crashing), it plays the sequence
+// for the kind of crash, a pose each time the crash code changes the Ferrari's frame; otherwise (the ending) it
+// faces ahead as the code has it facing. The other code's zoom (a crash grows and shrinks the car) is kept, scaled
+// to the vehicle's size.
+void OCarSelect::swap(oentry* sprite, Track& track, bool crashing)
 {
     bool remap = false;
-    if (sprite->addr != track.addr)
+    const int kind = sequence_for(crashing);
+    const bool new_kind = kind != track.kind;
+    if (new_kind)
+    {
+        track.kind = kind;
+        track.spin = 0;
+    }
+
+    if (new_kind || sprite->addr != track.addr)
     {
         int frame = 1;
         bool mirror = (sprite->control & OSprites::HFLIP) != 0; // the ending sets its own facing
-        if (turning)
+        bool upside_down = false;
+        int count = 0;
+        const Pose* poses = sequence_poses(kind, count);
+        if (poses)
         {
-            if (sprite->addr != track.last_foreign)
+            // A new frame from the crash code: the next pose
+            if (sprite->addr != track.addr && sprite->addr != track.last_foreign)
             {
                 track.last_foreign = sprite->addr;
-                track.spin = (track.spin + 1) % (int) (sizeof(SPIN) / sizeof(SPIN[0]));
+                if (!new_kind) track.spin = (track.spin + 1) % count;
             }
-            frame = SPIN[track.spin].frame;
-            mirror = SPIN[track.spin].mirror;
+            frame = poses[track.spin].frame;
+            mirror = poses[track.spin].mirror;
+            upside_down = poses[track.spin].upside_down;
         }
         sprite->addr = frame_addr(frame, false);
         if (mirror) sprite->control |= OSprites::HFLIP;
         else        sprite->control &= ~OSprites::HFLIP;
+        track.vflip = upside_down;
         track.addr = sprite->addr;
         remap = true;
     }
