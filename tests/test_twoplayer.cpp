@@ -3,6 +3,7 @@
 // side, stacked, hi-res halved), both scores into the Best OutRunners table, the winner, the 1 or 2 player choice
 // with its credits, the other player's car on the road (depth, side, running into it) and player 2's sound
 // filter. Runs big-endian too.
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -459,6 +460,26 @@ int main(int, char**)
         CHECK(otraffic.collision_traffic == 0);
         otraffic.hide_rival();
         outrun.game_state = GS_INIT;
+
+        // The start line's traffic (waiting on the right-hand road, where player 2 starts) further down the road,
+        // spaced as before
+        osprites.init();
+        otraffic.init_stage1_traffic();
+        uint32_t before[8];
+        for (int i = 0; i < 8; i++) before[i] = osprites.jump_table[OSprites::SPRITE_TRAFF1 + i].z;
+        otraffic.push_start_traffic((int64_t) 12 << 16);
+        const double factor = std::exp(-(double) (12 << 16) / (0x12F * 2048.0));
+        int moved = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            const oentry& t = osprites.jump_table[OSprites::SPRITE_TRAFF1 + i];
+            if (!(t.control & OSprites::ENABLE)) continue;
+            moved++;
+            CHECK(t.z < before[i]);
+            const double want = before[i] * factor;
+            CHECK(t.z >= 0x10000 && (t.z >= want - 2 || t.z == 0x10000) && t.z <= want + 2 + 0x10000);
+        }
+        CHECK(moved >= 2);
     }
 
     // ---------------------------------------------------------------------------------------------

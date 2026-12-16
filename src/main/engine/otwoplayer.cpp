@@ -686,16 +686,16 @@ void OTwoPlayer::begin_split(bool race)
         else
             oferrari.set_colour(colour);
 
-        // On the right-hand road (player 1 starts in the middle): side by side on the line, in sight of each other
-        const int16_t road_w = (int16_t) (oroad.road_width >> 16);
-        oinitengine.car_x_pos = (int16_t) -(road_w > 0 ? road_w : START_OFFSET);
-        oroad.car_x_bak = oinitengine.car_x_pos;
-        oinitengine.car_x_old = oinitengine.car_x_pos;
+        // To the right (player 1 to the left): side by side on the line, in sight of each other, both still
+        // under the start banner (a whole road's width out, on the wide start road, it was off player 2's screen)
+        start_place(-START_SPREAD);
     }
     start_sound2();
     capture_peer(1);
     save(1);
     load(0);
+    if (race)
+        start_place(START_SPREAD);
     capture_peer(0);
 
     // Player 2 used a credit too
@@ -726,6 +726,16 @@ void OTwoPlayer::begin_split(bool race)
     video.draw_view(1);
     save(1);
     load(0);
+}
+
+// A player's place on the start line (car_x_pos: > 0 left of the middle, < 0 right), the start line's traffic further
+// down the road (it waits on the right, in front of player 2)
+void OTwoPlayer::start_place(int16_t x)
+{
+    oinitengine.car_x_pos = x;
+    oinitengine.car_x_old = x;
+    oroad.car_x_bak = x;
+    otraffic.push_start_traffic(START_TRAFFIC_PUSH);
 }
 
 void OTwoPlayer::end_split()

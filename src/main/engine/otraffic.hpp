@@ -62,6 +62,9 @@ public:
         uint8_t zoom;
     };
     void tick_rival(const Rival& r);
+    // The start line's traffic (init_stage1_traffic, waiting on the right-hand road) moved further down the
+    // road by this distance (road_pos units), their spacing kept: the 2 player mode's player 2 starts on that side
+    void push_start_traffic(int64_t distance);
     void hide_rival();
     // Depth (z >> 16, 0x200 at the player's car) of a car the distance ahead: traffic closes on the player as
     // z * (speed difference) / 2048 a tick while the road moves CAR_BASE_INC * speed, so depth falls by e for

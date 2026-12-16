@@ -184,8 +184,11 @@ private:
 
     // config.tick_fps before the split (the split runs at 30), 0 for none
     int saved_tick_fps;
-    // Player 2's start: on the right-hand road (when the road's width isn't known yet, this far right)
-    static const int16_t START_OFFSET = 0xB0;
+    // The start line: player 1 this far left of the middle, player 2 this far right (car_x_pos), and the start
+    // line's traffic this much further down the road (12 lengths of road: road_pos units)
+    static const int16_t START_SPREAD = 0x50;
+    static const int64_t START_TRAFFIC_PUSH = (int64_t) 12 << 16;
+    void start_place(int16_t x);
     static bool on_road();
 
     void begin_split(bool race);
