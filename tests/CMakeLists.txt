@@ -65,3 +65,8 @@ add_test(NAME xbox360_frontend COMMAND test_xbox360_frontend)
 add_executable(test_carselect test_carselect.cpp)
 target_link_libraries(test_carselect PRIVATE cannonball_null)
 add_test(NAME carselect COMMAND test_carselect)
+
+# Car Select's centring on synthetic sprites, drawn by the real sprite renderer
+add_executable(test_carselect_fit test_carselect_fit.cpp)
+target_link_libraries(test_carselect_fit PRIVATE cannonball_null)
+add_test(NAME carselect_fit COMMAND test_carselect_fit)

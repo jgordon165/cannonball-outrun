@@ -12,6 +12,8 @@
     See license.txt for more details.
 ***************************************************************************/
 
+#include <algorithm>
+#include <vector>
 #include "engine/ocarselect.hpp"
 #include "../trackloader.hpp"
 
@@ -583,11 +585,17 @@ void OSprites::do_sprite(oentry* input)
     // todo: pass pointer?
     output->scratch = input->jump_index;
 
+    build_hwsprite(input, output);
+}
+
+// The conversion itself, also used by measure() on a scratch entry. Returns false if the sprite is hidden.
+bool OSprites::build_hwsprite(oentry* input, osprite* output)
+{
     // Hide Sprite if zoom lookup not set
     if (input->zoom == 0)
     {
         hide_hwsprite(input, output);
-        return;
+        return false;
     }
 
     // Sprite Width/Height Settings
@@ -668,7 +676,7 @@ void OSprites::do_sprite(oentry* input)
         sprite_x2 < x2_bounds || (config.engine.fix_bugs ? sprite_x1 >= x1_bounds : sprite_x1 > x1_bounds))
     {
         hide_hwsprite(input, output);
-        return;
+        return false;
     }
 
     // -------------------------------------------------------------------------
@@ -750,7 +758,7 @@ void OSprites::do_sprite(oentry* input)
             if (sprite_y1 > road_elevation)
             {
                 hide_hwsprite(input, output);
-                return;
+                return false;
             }
             else if (sprite_y2 <= road_elevation)
             {
@@ -772,6 +780,54 @@ void OSprites::do_sprite(oentry* input)
     // -------------------------------------------------------------------------
     output->set_pitch(roms.rom0p->read8(src_offsets + 5) << 1);
     output->set_priority(input->shadow << 4); // todo: where does this get set?
+    return true;
+}
+
+// Where a sprite's opaque pixels land, relative to its x: it's converted as for the screen and drawn alone into a
+// scratch copy of the frame by the sprite hardware's own renderer, then the frame and sprite RAM are put back.
+// Used by the Car Select enhancement to centre and size traffic frames. left/right are in sprite x units (the
+// lo-res pixel). False if nothing is drawn (no sprite data, off screen).
+bool OSprites::measure(const oentry& sprite, int16_t& left, int16_t& right)
+{
+    if (!video.pixels || !video.sprite_layer || !roms.rom0p || !roms.rom0p->rom) return false;
+    // The frame's header (5 sizes of 10 bytes) must be in the ROM
+    if (sprite.addr + 0x40 > roms.rom0p->length) return false;
+
+    oentry e = sprite;
+    e.y = 221;
+    e.road_priority = 0x1FF;    // above any road elevation
+    e.shadow = 3;
+    e.pal_dst = 1;
+    osprite out;
+    out.init();
+    if (!build_hwsprite(&e, &out)) return false;
+    out.data[3] &= ~0x4000;     // no shadow pixels: every drawn pixel is opaque
+
+    const int scale = config.video.hires ? 2 : 1;
+    const int w = config.s16_width, h = config.s16_height;
+    std::vector<uint16_t> saved(video.pixels, video.pixels + w * h);
+    std::fill(video.pixels, video.pixels + w * h, 0);
+    video.sprite_layer->render_single(out.data);
+
+    int lo = w, hi = -1;
+    for (int y = 0; y < h; y++)
+    {
+        const uint16_t* row = video.pixels + y * w;
+        for (int x = 0; x < w; x++)
+            if (row[x])
+            {
+                if (x < lo) lo = x;
+                if (x > hi) hi = x;
+            }
+    }
+    std::copy(saved.begin(), saved.end(), video.pixels);
+    if (hi < 0) return false;
+
+    // The sprite's x on screen: set_sprite_xy's +352, the hardware's -0xbe and widescreen offset
+    const int anchor = (e.x + 352 - 0xbe + config.s16_x_off) * scale;
+    left  = (int16_t) ((lo - anchor) / scale);
+    right = (int16_t) ((hi - anchor) / scale);
+    return true;
 }
 
 // Hide Input And Output Entry

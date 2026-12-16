@@ -32,6 +32,15 @@ static const int ROW_HELP1  = 15;
 static const int ROW_HELP2  = 16;
 static const int TEXT_WIDTH = 32;
 
+// Turning: the view (straight, right, rightmost) follows the steering, -0x20..0x20, one view at a time with a
+// tick or two in each, so it passes through the middle view rather than jumping; a little hysteresis keeps it
+// from flickering at a boundary. The middle view comes in early, the full one near full lock.
+static const int VIEW1_ON  = 0x08, VIEW1_OFF = 0x05;
+static const int VIEW2_ON  = 0x17, VIEW2_OFF = 0x13;
+static const int VIEW_STEP_TICKS = 2;
+// And the car leans with the steering, up to this many pixels, so it moves smoothly between the views
+static const int LEAN = 4;
+
 // The crash's frames, as the chosen vehicle: it turns through its views in step with them
 static const struct { int8_t frame; bool mirror; } SPIN[] =
 {
@@ -47,6 +56,12 @@ OCarSelect::OCarSelect()
     std::memset(&player, 0, sizeof(player));
     std::memset(&crash, 0, sizeof(crash));
     std::memset(list, 0, sizeof(list));
+    std::memset(centre, 0, sizeof(centre));
+    std::memset(centred, 0, sizeof(centred));
+    car_zoom = 0x7F;
+    fitted = false;
+    fitted_car = -1;
+    level = level_ticks = 0;
 }
 
 // The vehicles and their colours, from the traffic property table:
@@ -101,6 +116,8 @@ void OCarSelect::choose(int vehicle, int c)
     if (car == 0) apply_ferrari_colour();
     std::memset(&player, 0, sizeof(player));
     std::memset(&crash, 0, sizeof(crash));
+    if (vehicle != fitted_car) fitted = false;
+    level = level_ticks = 0; // shown facing straight ahead
 }
 
 void OCarSelect::apply_ferrari_colour()
@@ -164,31 +181,89 @@ bool OCarSelect::tick()
 // Traffic frame table (TRAFFIC_DATA): per graphics set, 0x20 bytes
 //   +0 straight, +4 straight, +8 right, +C rightmost; +10..+1C the same, uphill
 // The traffic code picks the uphill set when the road's rise is under 0x12 (otraffic.cpp).
+static uint32_t vehicle_frame(uint8_t gfx, int frame, bool uphill)
+{
+    const uint32_t entry = (gfx << 5) + (frame << 2) + (uphill ? 0x10 : 0);
+    return roms.rom0p->read32(outrun.adr.traffic_data + entry);
+}
+
 uint32_t OCarSelect::frame_addr(int frame, bool uphill) const
 {
-    const uint32_t entry = (list[car].gfx << 5) + (frame << 2) + (uphill ? 0x10 : 0);
-    return roms.rom0p->read32(outrun.adr.traffic_data + entry);
+    return vehicle_frame(list[car].gfx, frame, uphill);
+}
+
+// The vehicle's size: the traffic code's own size for it when alongside the player
+void OCarSelect::fit()
+{
+    if (fitted) return;
+    fitted = true;
+    fitted_car = car;
+    std::memset(centred, 0, sizeof(centred));
+    car_zoom = OTraffic::scale_zoom(list[car].zoom_lookup, 0x7F);
+}
+
+// x to add so a frame's opaque pixels sit centred on the sprite's x (the Ferrari's frames are offset by their own
+// table; traffic frames are drawn for cars beside the player, with the body off centre in the image)
+int16_t OCarSelect::centre_of(int frame, bool uphill, bool mirrored, uint32_t addr)
+{
+    if (!centred[frame][uphill][mirrored])
+    {
+        centred[frame][uphill][mirrored] = true;
+        oentry e;
+        std::memset(&e, 0, sizeof(e));
+        e.addr = addr;
+        e.zoom = car_zoom;
+        e.draw_props = oentry::BOTTOM;
+        if (mirrored) e.control |= OSprites::HFLIP;
+        int16_t left, right;
+        centre[frame][uphill][mirrored] = osprites.measure(e, left, right) ? (int16_t) -((left + right) / 2) : 0;
+    }
+    return centre[frame][uphill][mirrored];
 }
 
 uint8_t OCarSelect::zoom(uint8_t base) const
 {
+    // The crash's zoom, scaled as the traffic code scales this vehicle
     if (base > 0x7F) base = 0x7F;
     return OTraffic::scale_zoom(list[car].zoom_lookup, base);
 }
 
-void OCarSelect::set_frame(oentry* sprite, int turn, bool uphill)
+int16_t OCarSelect::set_frame(oentry* sprite, int steer, bool uphill)
 {
-    if (!custom()) return;
-    if (turn < 0) turn = 0;
-    if (turn > 2) turn = 2;
-    sprite->addr = frame_addr(1 + turn, uphill);
-    sprite->zoom = zoom(0x7F);
+    if (!custom()) return 0;
+    fit();
+
+    const int mag = steer < 0 ? -steer : steer;
+    int target = level;
+    switch (level)
+    {
+        case 0: target = mag >= VIEW2_ON ? 2 : mag >= VIEW1_ON ? 1 : 0; break;
+        case 1: target = mag >= VIEW2_ON ? 2 : mag < VIEW1_OFF ? 0 : 1; break;
+        case 2: target = mag < VIEW1_OFF ? 0 : mag < VIEW2_OFF ? 1 : 2; break;
+    }
+    if (target == level)
+        level_ticks = 0;
+    else if (++level_ticks >= VIEW_STEP_TICKS)
+    {
+        level += target > level ? 1 : -1;
+        level_ticks = 0;
+    }
+
+    const int frame = 1 + level;
+    sprite->addr = frame_addr(frame, uphill);
+    sprite->zoom = car_zoom;
     // Traffic frames face right unmirrored, as the Ferrari's do; config.xml's
     // <car_select_mirror>1</car_select_mirror> swaps them if a set turns the other way.
     if (config.engine.car_select_mirror)
         sprite->control ^= OSprites::HFLIP;
     player.addr = sprite->addr;
     player.zoom = sprite->zoom;
+
+    const bool mirrored = (sprite->control & OSprites::HFLIP) != 0;
+    int lean = steer * LEAN / 0x20;
+    if (lean > LEAN) lean = LEAN;
+    if (lean < -LEAN) lean = -LEAN;
+    return (int16_t) (centre_of(frame, uphill, mirrored, sprite->addr) + lean);
 }
 
 void OCarSelect::set_palette(oentry* sprite, int wheel)
@@ -262,7 +337,7 @@ void OCarSelect::swap(oentry* sprite, Track& track, bool turning)
 // Text
 // ------------------------------------------------------------------------------------------------
 
-static void centred(int row, const char* text, uint16_t pal)
+static void text_line(int row, const char* text, uint16_t pal)
 {
     // Padded to the full width, so a shorter line covers a longer one before it
     char line[TEXT_WIDTH + 1];
@@ -277,22 +352,22 @@ static void centred(int row, const char* text, uint16_t pal)
 void OCarSelect::draw_text()
 {
     char text[TEXT_WIDTH + 1];
-    centred(ROW_TITLE, "CHOOSE YOUR CAR", OHud::PINK);
+    text_line(ROW_TITLE, "CHOOSE YOUR CAR", OHud::PINK);
     if (car == 0)
         std::snprintf(text, sizeof text, "< FERRARI >");
     else
         std::snprintf(text, sizeof text, "< VEHICLE %d OF %d >", car, count - 1);
-    centred(ROW_CAR, text, OHud::GREEN);
+    text_line(ROW_CAR, text, OHud::GREEN);
     std::snprintf(text, sizeof text, "COLOUR %d OF %d", colour + 1, colours(car));
-    centred(ROW_COLOUR, text, OHud::GREY);
-    centred(ROW_HELP1, "STEER CAR - GEAR COLOUR", OHud::GREY);
+    text_line(ROW_COLOUR, text, OHud::GREY);
+    text_line(ROW_HELP1, "STEER CAR - GEAR COLOUR", OHud::GREY);
     const int seconds = (TIMEOUT_TICKS - ticks) / 30;
     std::snprintf(text, sizeof text, "START TO RACE  %2d", seconds < 0 ? 0 : seconds);
-    centred(ROW_HELP2, text, OHud::GREY);
+    text_line(ROW_HELP2, text, OHud::GREY);
 }
 
 void OCarSelect::clear_text()
 {
     const int rows[] = { ROW_TITLE, ROW_CAR, ROW_COLOUR, ROW_HELP1, ROW_HELP2 };
-    for (int row : rows) centred(row, "", OHud::GREY);
+    for (int row : rows) text_line(row, "", OHud::GREY);
 }

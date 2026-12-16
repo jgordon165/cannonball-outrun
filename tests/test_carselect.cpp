@@ -105,25 +105,40 @@ int main(int, char**)
     ocarselect.active = true;
     CHECK(!ocarselect.custom());
     car->addr = 0x1234;
-    ocarselect.set_frame(car, 2, false);
+    CHECK(ocarselect.set_frame(car, 0x20, false) == 0);
     CHECK(car->addr == 0x1234);
     CHECK(ocarselect.filter(oferrari.spr_pass1));
 
-    // Set 3 (choice 2), colour 2: frames by turn and slope, alongside size, wheel palettes
+    // Set 3 (choice 2), colour 2: views by steering and slope, size, wheel palettes. Without sprite data to measure
+    // (this ROM has none), the size is the traffic code's alongside size and nothing is re-centred.
     ocarselect.choose(2, 1);
     CHECK(ocarselect.custom());
     car->control &= ~OSprites::HFLIP;
-    ocarselect.set_frame(car, 0, false);
+    CHECK(ocarselect.set_frame(car, 0, false) == 0);   // straight ahead, centred
     CHECK(car->addr == fake_frame(3, 1, 0));
-    CHECK(car->zoom == OTraffic::scale_zoom(4, 0x7F));
-    CHECK(car->zoom == 0x7F + (0x7F >> 1));
-    ocarselect.set_frame(car, 1, true);
-    CHECK(car->addr == fake_frame(3, 2, 1));
-    ocarselect.set_frame(car, 2, false);
+    CHECK(car->zoom == OTraffic::scale_zoom(4, 0x7F) && car->zoom == ocarselect.vehicle_zoom());
+    CHECK(ocarselect.view() == 0);
+    ocarselect.set_frame(car, 0x04, true);              // a little steering: still straight, leaning
+    CHECK(car->addr == fake_frame(3, 1, 1));
+    // Full lock: it steps through the middle view, a view every two ticks, rather than jumping
+    int path[8];
+    for (int i = 0; i < 8; i++) { ocarselect.set_frame(car, 0x20, false); path[i] = ocarselect.view(); }
+    CHECK(path[0] == 0 && path[1] == 1 && path[2] == 1 && path[3] == 2 && path[7] == 2);
     CHECK(car->addr == fake_frame(3, 3, 0));
     CHECK(!(car->control & OSprites::HFLIP));
-    ocarselect.set_frame(car, 9, false); // clamped
-    CHECK(car->addr == fake_frame(3, 3, 0));
+    // Back to a middling turn: down a view; the hysteresis keeps it there just under the boundary
+    for (int i = 0; i < 4; i++) ocarselect.set_frame(car, 0x10, false);
+    CHECK(ocarselect.view() == 1);
+    for (int i = 0; i < 4; i++) ocarselect.set_frame(car, 0x07, false);
+    CHECK(ocarselect.view() == 1);
+    for (int i = 0; i < 4; i++) ocarselect.set_frame(car, 0x02, false);
+    CHECK(ocarselect.view() == 0);
+    // The lean: up to 4 pixels with the steering, both ways
+    CHECK(ocarselect.set_frame(car, 0x20, false) == 4);
+    CHECK(ocarselect.set_frame(car, -0x20, false) == -4);
+    CHECK(ocarselect.set_frame(car, 0x10, false) == 2);
+    for (int i = 0; i < 8; i++) ocarselect.set_frame(car, 0, false);
+    CHECK(ocarselect.view() == 0);
     ocarselect.set_palette(car, 0);
     CHECK(car->pal_src == 0x42);
     ocarselect.set_palette(car, 3);
@@ -159,7 +174,7 @@ int main(int, char**)
         CHECK(ocarselect.filter(car));
         CHECK((car->addr & 0xFFFF0000u) == 0x00F00000u); // a vehicle frame
         CHECK(((car->addr >> 8) & 0xFF) == 3);
-        CHECK(car->zoom == OTraffic::scale_zoom(4, 0x7F));
+        CHECK(car->zoom == ocarselect.vehicle_zoom()); // 0x80, the car at rest: the vehicle's size
         CHECK(car->pal_src == 0x42);
         seen[frames_seen++] = car->addr | ((car->control & OSprites::HFLIP) ? 0x80000000u : 0);
     }

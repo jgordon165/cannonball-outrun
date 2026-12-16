@@ -322,3 +322,20 @@ void hwsprites::render(const uint8_t priority)
         }
     }
 }
+void hwsprites::render_single(const uint16_t entry[7])
+{
+    uint16_t saved[16];
+    for (int i = 0; i < 16; i++) saved[i] = ramBuff[i];
+    for (int i = 0; i < 7; i++) ramBuff[i] = entry[i];
+    ramBuff[7] = 0;
+    ramBuff[8] = 0xFFFF; // end of list
+    // The whole width, whatever clip is set (it's put back after)
+    const uint16_t clip1 = x1, clip2 = x2;
+    x1 = 0;
+    x2 = (uint16_t) config.s16_width;
+    for (uint8_t priority = 1; priority <= 8; priority <<= 1)
+        render(priority);
+    x1 = clip1;
+    x2 = clip2;
+    for (int i = 0; i < 16; i++) ramBuff[i] = saved[i];
+}

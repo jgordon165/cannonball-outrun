@@ -16,6 +16,8 @@ public:
     uint8_t read(const uint16_t adr);
     void write(const uint16_t adr, const uint16_t data);
     void render(const uint8_t);
+    // Draws one sprite entry (7 words, as OSprites builds them) alone at every priority, leaving sprite RAM as it was
+    void render_single(const uint16_t entry[7]);
 
 private:
     // Clip values.

@@ -51,10 +51,10 @@ public:
     // Is the player in a traffic vehicle (not the Ferrari)?
     bool custom() const { return active && car > 0; }
 
-    // The player's car sprite this tick, from the Ferrari code's choices:
-    //   turn      0 straight, 1 right, 2 rightmost (OFerrari sets HFLIP for left)
-    //   uphill    whether the road ahead climbs (the traffic's incline frames)
-    void set_frame(oentry* sprite, int turn, bool uphill);
+    // The player's car sprite this tick. steer: the Ferrari code's steering for its frame choice, -0x20 (full left)
+    // to 0x20 (full right), 0 at a standstill; OFerrari has set HFLIP for left. uphill: the road ahead climbs.
+    // Returns the x offset to draw it at: the frame's opaque pixels centred, plus a lean with the steering.
+    int16_t set_frame(oentry* sprite, int steer, bool uphill);
     // The palette, with the wheel animation (0 or 1) traffic cycles through
     void set_palette(oentry* sprite, int wheel);
 
@@ -62,6 +62,10 @@ public:
     // Returns false for a sprite not to draw. Puts the chosen vehicle in place of a
     // Ferrari frame set elsewhere (the crash and ending sequences).
     bool filter(oentry* sprite);
+
+    // The turning view shown (0 straight, 1 right, 2 rightmost) and the zoom the vehicle is drawn at
+    int view() const { return level; }
+    uint8_t vehicle_zoom() const { return car_zoom; }
 
     // Choices, for tests and the HUD
     int vehicles() const { return count; }
@@ -86,6 +90,17 @@ private:
     int car, colour;
     int ticks;
 
+    // Size (the traffic code's alongside size) and centring (measured with the sprite renderer) for the current vehicle
+    uint8_t car_zoom;
+    bool fitted;
+    int fitted_car;
+    int16_t centre[4][2][2]; // [frame][uphill][mirrored]: x to add to centre its opaque pixels
+    bool centred[4][2][2];
+
+    // Turning: the view shown steps towards the steering's one view at a time
+    int level;
+    int level_ticks;
+
     // What filter() last made a sprite, to spot frames set elsewhere: the player's car
     // (OFerrari's sprite) and the crash sequence's own copy of it (OCrash's sprite)
     struct Track
@@ -101,6 +116,8 @@ private:
     void swap(oentry* sprite, Track& track, bool turning);
 
     void build();
+    void fit();
+    int16_t centre_of(int frame, bool uphill, bool mirrored, uint32_t addr);
     uint32_t frame_addr(int frame, bool uphill) const;
     uint8_t zoom(uint8_t base) const;
     void apply_ferrari_colour();
