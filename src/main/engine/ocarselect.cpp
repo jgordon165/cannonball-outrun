@@ -51,6 +51,7 @@ OCarSelect::OCarSelect()
     std::memset(centred, 0, sizeof(centred));
     std::memset(map_fit, 0, sizeof(map_fit));
     car_zoom = 0x7F;
+    slide_num = slide_den = 1;
     fitted = false;
     fitted_car = -1;
     level = 0;
@@ -194,6 +195,21 @@ void OCarSelect::fit()
     fitted_car = car;
     std::memset(centred, 0, sizeof(centred));
     car_zoom = OTraffic::scale_zoom(list[car].zoom_lookup, 0x7F);
+
+    // The slide scale: the vehicle's straight frame against the Ferrari's straight, level frame
+    slide_num = slide_den = 1;
+    oentry e;
+    std::memset(&e, 0, sizeof(e));
+    e.draw_props = oentry::BOTTOM;
+    int16_t fl, fr, vl, vr;
+    e.addr = roms.rom0p->read32(outrun.adr.sprite_ferrari_frames + 8);
+    e.zoom = 0x7F;
+    if (!osprites.measure(e, fl, fr)) return;
+    e.addr = frame_addr(1, false);
+    e.zoom = car_zoom;
+    if (!osprites.measure(e, vl, vr)) return;
+    slide_num = vr - vl + 1;
+    slide_den = fr - fl + 1;
 }
 
 // x to add so a frame's opaque pixels sit centred on the sprite's x (the Ferrari's frames are offset by their own
@@ -265,13 +281,18 @@ int16_t OCarSelect::set_frame(oentry* sprite, int turn, bool uphill, uint32_t fe
     player.addr = sprite->addr;
     player.zoom = sprite->zoom;
 
-    // The vehicle's body where the Ferrari's body would be: the Ferrari's x offset for this frame, plus where its
-    // body sits in its image, less where the vehicle's sits in its own. Without sprite data to measure, centred.
+    // Where the Ferrari's body would be for this frame (its x offset plus where the body sits in its image), as a
+    // shift from the car's centre scaled to the vehicle's size; the vehicle's own body centred there. Without sprite
+    // data to measure, centred.
     const bool mirrored = (sprite->control & OSprites::HFLIP) != 0;
     const int16_t to_centre = centre_of(frame, uphill, mirrored, sprite->addr);
     int16_t body;
     if (ferrari_centre(ferrari_frame, ferrari_mirrored, body))
-        return (int16_t) (ferrari_x + body + to_centre);
+    {
+        const int shift = ferrari_x + body;
+        const int scaled = (shift * slide_num + (shift >= 0 ? slide_den / 2 : -(slide_den / 2))) / slide_den;
+        return (int16_t) (scaled + to_centre);
+    }
     return to_centre;
 }
 

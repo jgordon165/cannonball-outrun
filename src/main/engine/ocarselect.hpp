@@ -55,8 +55,9 @@ public:
     //   turn           the Ferrari's turn level: 0 straight, 1 part turned, 2 fully turned (HFLIP set for left)
     //   uphill         the road ahead climbs (the vehicle's uphill frames)
     //   ferrari_frame  the Ferrari frame it would draw, and ferrari_x the x offset it would draw it at
-    // Returns the x offset that puts the vehicle's body where the Ferrari's body would be, so the vehicle turns and
-    // shifts with the steering exactly as the Ferrari does (and sits dead centre straight ahead).
+    // Returns the x offset for the vehicle: the Ferrari body's shift from the car's centre for this frame, scaled to
+    // the vehicle's size (so a smaller car slides the same amount relative to its width), then the vehicle's own
+    // body centred on that. Dead centre straight ahead.
     int16_t set_frame(oentry* sprite, int turn, bool uphill, uint32_t ferrari_frame, int16_t ferrari_x);
     // The palette, with the wheel animation (0 or 1) traffic cycles through
     void set_palette(oentry* sprite, int wheel);
@@ -102,6 +103,9 @@ private:
 
     // Size (the traffic code's alongside size) and centring (measured with the sprite renderer) for the current vehicle
     uint8_t car_zoom;
+    // The Ferrari's sideways shift as it turns, scaled to this vehicle: its straight frame's visible width over the
+    // Ferrari's (1/1 when they couldn't be measured)
+    int slide_num, slide_den;
     bool fitted;
     int fitted_car;
     int16_t centre[4][2][2]; // [frame][uphill][mirrored]: x to add to centre its opaque pixels

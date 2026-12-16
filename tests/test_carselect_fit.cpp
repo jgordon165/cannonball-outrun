@@ -222,7 +222,8 @@ int main(int, char**)
     CHECK(centre(FERRARI_OFF, 0x7F, true, 0, oc, ow));
     CHECK(oc > 2);
 
-    // The chosen vehicle: its body lands where the Ferrari frame's body would, for the Ferrari's x offset, at the
+    // The chosen vehicle: its body lands where the Ferrari frame's body would, as a shift from the car's centre scaled
+    // by the vehicle's width over the Ferrari's (so a smaller car slides less, the same amount for its size), at the
     // vehicle's zoom (the traffic code's alongside size), mirrored or not, in each view
     oentry* car = oferrari.spr_ferrari;
     ocarselect.reset();
@@ -234,9 +235,12 @@ int main(int, char**)
         { FERRARI_HEADER, false, 1, 6, 6 + fc },   // the Ferrari's frame shifted by its x offset
         { FERRARI_OFF,    true,  2, -9, -9 + oc }, // a frame whose body is off centre: the vehicle's body follows it
     };
+    int slid[4] = {};
     for (int vehicle = 1; vehicle <= 3; vehicle++)
     {
         ocarselect.choose(vehicle, 0);
+        int sm, vw;
+        CHECK(centre(VEHICLE_HEADER, ocarselect.vehicle_zoom(), false, 0, sm, vw));
         for (const Case& c : cases)
         {
             car->control = c.mirrored ? OSprites::HFLIP : 0;
@@ -245,11 +249,15 @@ int main(int, char**)
             CHECK(car->zoom == ocarselect.vehicle_zoom());
             int m, w;
             CHECK(centre(car->addr, car->zoom, c.mirrored, x, m, w));
-            std::printf("vehicle %d, view %d%s: x %+d, body at %+d (Ferrari's %+d)\n", vehicle, c.turn,
-                c.mirrored ? " mirrored" : "", x, x + m, c.body);
-            CHECK(x + m >= c.body - 1 && x + m <= c.body + 1);
+            const double expect = c.body * (double) vw / fw;
+            std::printf("vehicle %d (width %d, Ferrari %d), view %d%s: x %+d, body at %+d (Ferrari's %+d, scaled %+.1f)\n",
+                vehicle, vw, fw, c.turn, c.mirrored ? " mirrored" : "", x, x + m, c.body, expect);
+            CHECK(x + m >= expect - 1.5 && x + m <= expect + 1.5);
+            if (c.x_off == 6) slid[vehicle] = x + m;
         }
     }
+    // Bigger vehicles slide further for the same Ferrari frame
+    CHECK(slid[1] <= slid[2] && slid[2] <= slid[3] && slid[1] < slid[3]);
 
     // The course map: the chosen vehicle in the minicar's place, as wide as it, centred where it is, in its colour;
     // the full-turn view heading right, straight on heading up or down. Ferrari: the minicar left alone.
