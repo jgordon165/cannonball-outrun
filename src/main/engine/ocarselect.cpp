@@ -37,22 +37,23 @@ static const int TEXT_WIDTH = 32;
 // upside down). A sequence steps each time the Ferrari's crash animation changes frame, so it keeps that
 // animation's pace, and the crash code's own position, height and zoom carry the car along as they would the
 // Ferrari.
-struct Pose { int8_t frame; bool mirror; bool upside_down; };
+// toward: face the way the crash goes, as the crash code faces the Ferrari (mirror is then ignored)
+struct Pose { int8_t frame; bool mirror; bool upside_down; bool toward; };
 
 // Spin (hitting traffic, or a medium-speed collision): round through every view, one way then the other side
 static const Pose SPIN[] =
 {
     { 1, false, false }, { 2, false, false }, { 3, false, false }, { 3, true, false }, { 2, true, false }, { 1, true, false },
 };
-// Flip (hitting scenery fast): end over end through the air: upright, side on, upside down, side on upside down
+// Flip (hitting scenery fast): side on to the road, facing the way it's crashing, turning over and over in the air
 static const Pose TUMBLE[] =
 {
-    { 1, false, false }, { 3, false, false }, { 1, false, true }, { 3, true, true },
+    { 3, false, false, true }, { 3, false, true, true },
 };
-// Down again after a flip: upright, part turned as it slides to a stop
+// Down again after a flip: upright, still turned the way it went, as it slides to a stop
 static const Pose LANDED[] =
 {
-    { 2, false, false },
+    { 3, false, false, true },
 };
 // Bump (a slow knock): a wobble either side of straight
 static const Pose WOBBLE[] =
@@ -412,6 +413,8 @@ void OCarSelect::swap(oentry* sprite, Track& track, bool crashing)
             frame = poses[track.spin].frame;
             mirror = poses[track.spin].mirror;
             upside_down = poses[track.spin].upside_down;
+            if (poses[track.spin].toward)
+                mirror = ocrash.flips_mirrored() != config.engine.car_select_mirror;
         }
         sprite->addr = frame_addr(frame, false);
         if (mirror) sprite->control |= OSprites::HFLIP;
