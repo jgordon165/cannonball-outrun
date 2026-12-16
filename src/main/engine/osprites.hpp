@@ -133,10 +133,14 @@ public:
 
 	void do_spr_order_shadows(oentry*);
 	void do_sprite(oentry*);
+	bool build_hwsprite(oentry*, osprite*);
 	void set_sprite_xy(oentry*, osprite*, uint16_t, uint16_t);
 	void set_hrender(oentry*, osprite*, uint16_t, uint16_t);
 
     void move_sprite(oentry*, uint8_t);
+
+    // Where a sprite's opaque pixels land relative to its x, drawn alone by the sprite renderer (Car Select)
+    bool measure(const oentry& sprite, int16_t& left, int16_t& right);
 
 private:
 

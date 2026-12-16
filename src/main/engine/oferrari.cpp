@@ -445,12 +445,9 @@ void OFerrari::setup_ferrari_sprite()
 
         if (d4 < 0) x_off = -x_off;
 
-        // Car Select: the chosen vehicle's frame for this turn (straight, right, rightmost) and slope
+        // Car Select: the chosen vehicle's view for this steering and slope, centred and leaning with the steering
         if (ocarselect.custom())
-        {
-            ocarselect.set_frame(spr_ferrari, turn_frame_offset / 0x18, y < 0x12);
-            x_off = 0;
-        }
+            x_off = ocarselect.set_frame(spr_ferrari, d4, y < 0x12);
     }
     // ------------------------------------------------------------------------
     // Skidding
@@ -488,11 +485,11 @@ void OFerrari::setup_ferrari_sprite()
 
         if (ocrash.skid_counter >= 0) x_off = -x_off;
 
-        // Car Select: sliding sideways, as the vehicle's most turned frame
+        // Car Select: sliding sideways, turned as far as the skid
         if (ocarselect.custom())
         {
-            ocarselect.set_frame(spr_ferrari, frame >= 8 ? 2 : 1, y < 0x12);
-            x_off = 0;
+            const int steer = frame >= 16 ? 0x20 : frame >= 8 ? 0x18 : 0x0C;
+            x_off = ocarselect.set_frame(spr_ferrari, (spr_ferrari->control & OSprites::HFLIP) ? -steer : steer, y < 0x12);
         }
     }
 
@@ -534,8 +531,11 @@ void OFerrari::setup_ferrari_bonus_sprite()
     if (oinputs.steering_adjust < 0) x_off = -x_off;
     if (ocarselect.custom())
     {
-        ocarselect.set_frame(spr_ferrari, turn_frame_offset / 0x18, false);
-        x_off = 0;
+        // The bonus run's steering turns the car at a quarter of the normal lock
+        int steer = (oinputs.steering_adjust >> 2) * 4;
+        if (steer > 0x20) steer = 0x20;
+        if (steer < -0x20) steer = -0x20;
+        x_off = ocarselect.set_frame(spr_ferrari, steer, false);
     }
     spr_ferrari->x = x_off;
 
