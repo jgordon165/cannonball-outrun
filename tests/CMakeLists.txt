@@ -70,3 +70,8 @@ add_test(NAME carselect COMMAND test_carselect)
 add_executable(test_carselect_fit test_carselect_fit.cpp)
 target_link_libraries(test_carselect_fit PRIVATE cannonball_null)
 add_test(NAME carselect_fit COMMAND test_carselect_fit)
+
+# Car Select's crash sequences for the vehicles (tumble, spin, wobble, upside-down drawing)
+add_executable(test_carselect_crash test_carselect_crash.cpp)
+target_link_libraries(test_carselect_crash PRIVATE cannonball_null)
+add_test(NAME carselect_crash COMMAND test_carselect_crash)

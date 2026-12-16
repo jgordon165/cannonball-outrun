@@ -63,6 +63,9 @@ public:
     // Ferrari frame set elsewhere (the crash and ending sequences).
     bool filter(oentry* sprite);
 
+    // Whether to draw a sprite upside down: the chosen vehicle tumbling in a flip crash (OSprites::build_hwsprite)
+    bool vflip(const oentry* sprite) const;
+
     // The course map's car (OMap's minicar) as the chosen vehicle. minicar: the frame the map chose (its right, up
     // or down frame), drawn at minicar_zoom. Sets the sprite's frame, zoom, facing and colour; returns the x offset
     // that puts the vehicle's pixels where the minicar's would be. The vehicle is shrunk to the minicar's width.
@@ -115,8 +118,14 @@ private:
         uint16_t pal;
         uint32_t last_foreign;
         int spin;
+        int kind;    // the crash sequence playing (Sequence)
+        bool vflip;  // drawn upside down
     };
     Track player, crash;
+
+    // Crash sequences for the vehicles, which have no crash frames of their own (ocarselect.cpp)
+    enum Sequence { SEQ_NONE, SEQ_SPIN, SEQ_TUMBLE, SEQ_LANDED, SEQ_WOBBLE };
+    int sequence_for(bool crashing) const;
 
     void swap(oentry* sprite, Track& track, bool turning);
 

@@ -74,6 +74,11 @@ public:
     // 2 = Spin In Progress
     uint8_t spin_control1;
 
+    // The kind of crash under way (Car Select's crash sequences): a bump, a spin or a flip
+    bool is_bump() const { return crash_type == 0; }
+    bool is_spin_crash() const { return crash_type == 1; }
+    bool is_flip_crash() const { return crash_type == 2; }
+
     uint8_t spin_control2;
 
     // Increments on a per collision basis (Follows on from collision_sprite being set)
