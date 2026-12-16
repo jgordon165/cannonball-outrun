@@ -353,10 +353,11 @@ int16_t OCarSelect::map_car(oentry* sprite, uint32_t minicar, uint8_t minicar_zo
 {
     if (!custom()) return 0;
 
-    // The minicar has right, up and down frames; the vehicle has rear views only: turned fully to the right for
-    // heading right, straight on for up and down
+    // The minicar has right, up and down frames; the vehicle has three rear views, one per direction so every turn
+    // on the map shows: fully turned for heading right (side on), part turned for heading up (away and to the
+    // right), straight for heading down (no front view to use)
     const int dir = minicar == outrun.adr.sprite_minicar_right ? 0 : minicar == outrun.adr.sprite_minicar_down ? 2 : 1;
-    const int frame = dir == 0 ? 3 : 1;
+    const int frame = dir == 0 ? 3 : dir == 1 ? 2 : 1;
     const uint32_t addr = frame_addr(frame, false);
     const bool mirrored = config.engine.car_select_mirror && frame != 1;
     MapFit& f = map_fit[dir];

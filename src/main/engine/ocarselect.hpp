@@ -64,7 +64,8 @@ public:
     bool filter(oentry* sprite);
 
     // The course map's car (OMap's minicar) as the chosen vehicle. minicar: the frame the map chose (its right, up
-    // or down frame), drawn at minicar_zoom. Sets the sprite's frame, zoom, facing and colour; returns the x offset
+    // or down frame), drawn at minicar_zoom; each direction has its own view of the vehicle (full turn, part turn,
+    // straight), so it changes with every change of direction as the minicar does. Sets the sprite's frame, zoom, facing and colour; returns the x offset
     // that puts the vehicle's pixels where the minicar's would be. The vehicle is shrunk to the minicar's width.
     int16_t map_car(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom);
 
