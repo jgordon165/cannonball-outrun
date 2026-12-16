@@ -865,10 +865,19 @@ void OTraffic::hide_rival()
 void OTraffic::tick_rival(const Rival& r)
 {
     oentry* sprite = &osprites.jump_table[OSprites::SPRITE_RIVAL];
-    const int32_t z16 = r.show && r.distance > 0 ? rival_depth(r.distance) : 0;
 
-    // Ahead and before the horizon: on the road; past it, or behind this player's car: not drawn
-    if (z16 < 2 || z16 >= 0x200)
+    // Ahead and before the horizon: on the road at its depth. Level with this player's car (to a car's length
+    // behind): alongside it, at its depth. Further behind, or past the horizon: not drawn.
+    int32_t z16 = 0;
+    if (r.show)
+    {
+        if (r.distance > 0)
+            z16 = rival_depth(r.distance);
+        else if (r.distance >= -RIVAL_ALONGSIDE)
+            z16 = 0x1FF;
+    }
+    if (z16 > 0x1FF) z16 = 0x1FF;
+    if (z16 < 2)
     {
         hide_rival();
         return;

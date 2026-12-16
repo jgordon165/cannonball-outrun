@@ -815,22 +815,32 @@ bool OSprites::measure(const oentry& sprite, int16_t& left, int16_t& right)
 
     const int scale = config.video.hires ? 2 : 1;
     const int w = config.s16_width, h = config.s16_height;
-    std::vector<uint16_t> saved(video.pixels, video.pixels + w * h);
-    std::fill(video.pixels, video.pixels + w * h, 0);
+
+    // Drawn into a screen of its own, kept clear between uses (only the rows drawn are cleared after), so the
+    // game's picture is untouched and nothing the size of the screen is copied or allocated each time
+    static std::vector<uint16_t> scratch;
+    if (scratch.size() != (size_t) (w * h))
+        scratch.assign((size_t) (w * h), 0);
+    uint16_t* const picture = video.pixels;
+    video.pixels = scratch.data();
     video.sprite_layer->render_single(out.data);
+    video.pixels = picture;
 
     int lo = w, hi = -1;
     for (int y = 0; y < h; y++)
     {
-        const uint16_t* row = video.pixels + y * w;
+        uint16_t* row = scratch.data() + y * w;
+        bool drawn = false;
         for (int x = 0; x < w; x++)
             if (row[x])
             {
+                drawn = true;
                 if (x < lo) lo = x;
                 if (x > hi) hi = x;
             }
+        if (drawn)
+            std::fill(row, row + w, 0);
     }
-    std::copy(saved.begin(), saved.end(), video.pixels);
     if (hi < 0) return false;
 
     // The sprite's x on screen: set_sprite_xy's +352, the hardware's -0xbe and widescreen offset
