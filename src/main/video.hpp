@@ -81,12 +81,55 @@ public:
 	uint16_t read_pal16(uint32_t);
     uint32_t read_pal32(uint32_t*);
 
+    // --------------------------------------------------------------------------------------------
+    // 2 player mode (engine/otwoplayer.hpp)
+    // --------------------------------------------------------------------------------------------
+
+    // Which colours palette writes set: bank 0 for player 1's game, bank 1 for player 2's. Pixels drawn from a
+    // bank 1 game are shown through bank 1 (their index + PALETTE_BANK_STEP).
+    static const uint16_t PALETTE_BANK_STEP = S16_PALETTE_ENTRIES * 2;
+    int palette_bank;
+    // Every colour of the current bank again, from palette RAM (after a game's palette RAM is put back)
+    void refresh_all_palette();
+
+    // The video state of a game in progress: palette RAM, tile, text, sprite and road RAM and registers
+    struct State
+    {
+        bool enabled;
+        uint8_t palette[S16_PALETTE_ENTRIES * 2];
+        hwtiles::State tiles;
+        hwsprites::State sprites;
+        HWRoad::State road;
+    };
+    void save(State& s) const;
+    void load(const State& s);
+
+    // Split screen: two games' views in one picture, side by side (layout 0) or one above the other (1), each
+    // at the original resolution (hi-res views are halved). The renderer is set up for the whole picture.
+    enum { SPLIT_SIDE = 0, SPLIT_STACKED = 1 };
+    void start_split(int layout);
+    void end_split();
+    bool is_split() const { return split; }
+    // Draw the current game's screen as view 0 or 1 of the split picture (before render_frame)
+    void draw_view(int view);
+    // The split picture: indexed pixels, view 1's through palette bank 1
+    const uint16_t* split_pixels() const { return composite; }
+    int split_width() const  { return comp_w; }
+    int split_height() const { return comp_h; }
+
 private:
     // SDL Renderer
     RenderBase* renderer;
     
 	uint8_t palette[S16_PALETTE_ENTRIES * 2]; // 2 Bytes Per Palette Entry
     void refresh_palette(uint32_t);
+
+    bool split;
+    int split_layout;
+    uint16_t* composite;
+    int comp_w, comp_h;
+    void draw_layers();
+    void renderer_size(int width, int height);
 };
 
 extern Video video;

@@ -85,8 +85,8 @@ public:
     int a_brake;
     int a_motor;
 
-    // Called with the motor strength (0 stops it) when the engine asks for rumble
-    void (*rumble_hook)(float strength);
+    // Called with the controller (init's pad_id) and the motor strength (0 stops it) when the engine asks for rumble
+    void (*rumble_hook)(int pad, float strength);
 
     Input(void);
     ~Input(void);
@@ -137,3 +137,5 @@ private:
 };
 
 extern Input input;
+// Player 2's controller (2 player mode)
+extern Input input2;

@@ -86,6 +86,7 @@ OCarSelect::OCarSelect()
     std::memset(centre, 0, sizeof(centre));
     std::memset(centred, 0, sizeof(centred));
     std::memset(map_fit, 0, sizeof(map_fit));
+    std::memset(ferrari_fit, 0, sizeof(ferrari_fit));
     car_zoom = 0x7F;
     slide_num = slide_den = 1;
     fitted = false;
@@ -463,12 +464,44 @@ int16_t OCarSelect::map_car(oentry* sprite, uint32_t minicar, uint8_t minicar_zo
     const int frame = dir == 0 ? 3 : dir == 1 ? 2 : 1;
     const uint32_t addr = frame_addr(frame, false);
     const bool mirrored = config.engine.car_select_mirror && frame != 1;
-    MapFit& f = map_fit[dir];
+    fit_minicar(sprite, minicar, minicar_zoom, addr, mirrored, car, map_fit[dir]);
+    const MapFit& f = map_fit[dir];
 
-    if (!f.valid || f.vehicle != car || f.minicar != minicar)
+    sprite->addr = addr;
+    sprite->zoom = f.zoom;
+    if (mirrored) sprite->control |= OSprites::HFLIP;
+    else          sprite->control &= ~OSprites::HFLIP;
+    sprite->pal_src = list[car].pal[colour];
+    osprites.map_palette(sprite);
+    return f.x;
+}
+
+int16_t OCarSelect::map_ferrari(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom, uint16_t pal)
+{
+    // Right: fully turned; up: part turned; down: straight. Level frames (+8), turning right unmirrored.
+    const int dir = minicar == outrun.adr.sprite_minicar_right ? 0 : minicar == outrun.adr.sprite_minicar_down ? 2 : 1;
+    const uint32_t turn = dir == 0 ? 0x30 : dir == 1 ? 0x18 : 0;
+    const uint32_t addr = roms.rom0p->read32(outrun.adr.sprite_ferrari_frames + turn + 8);
+    fit_minicar(sprite, minicar, minicar_zoom, addr, false, -1, ferrari_fit[dir]);
+    const MapFit& f = ferrari_fit[dir];
+
+    sprite->addr = addr;
+    sprite->zoom = f.zoom;
+    sprite->control &= ~OSprites::HFLIP;
+    sprite->pal_src = pal;
+    osprites.map_palette(sprite);
+    return f.x;
+}
+
+// The zoom giving a frame (addr) the minicar's width, and the x offset matching their centres; kept in f for the
+// same frame, minicar and key (the vehicle)
+void OCarSelect::fit_minicar(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom, uint32_t addr, bool mirrored,
+                             int key, MapFit& f)
+{
+    if (!f.valid || f.vehicle != key || f.minicar != minicar)
     {
         f.valid = true;
-        f.vehicle = car;
+        f.vehicle = key;
         f.minicar = minicar;
         f.zoom = minicar_zoom >= 0x20 ? (uint8_t) (minicar_zoom / 3) : minicar_zoom; // without sprite data
         f.x = 0;
@@ -493,14 +526,6 @@ int16_t OCarSelect::map_car(oentry* sprite, uint32_t minicar, uint8_t minicar_zo
                 f.x = (int16_t) ((ml + mr) / 2 - (l + r) / 2);
         }
     }
-
-    sprite->addr = addr;
-    sprite->zoom = f.zoom;
-    if (mirrored) sprite->control |= OSprites::HFLIP;
-    else          sprite->control &= ~OSprites::HFLIP;
-    sprite->pal_src = list[car].pal[colour];
-    osprites.map_palette(sprite);
-    return f.x;
 }
 
 // ------------------------------------------------------------------------------------------------

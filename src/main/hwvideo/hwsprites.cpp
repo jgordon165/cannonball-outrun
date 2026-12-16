@@ -1,3 +1,4 @@
+#include <cstring>
 #include "video.hpp"
 #include "hwvideo/hwsprites.hpp"
 #include "globals.hpp"
@@ -338,4 +339,23 @@ void hwsprites::render_single(const uint16_t entry[7])
     x1 = clip1;
     x2 = clip2;
     for (int i = 0; i < 16; i++) ramBuff[i] = saved[i];
+}
+
+// ------------------------------------------------------------------------------------------------
+// 2 player mode: the state of a game in progress
+// ------------------------------------------------------------------------------------------------
+void hwsprites::save(State& s) const
+{
+    s.x1 = x1;
+    s.x2 = x2;
+    memcpy(s.ram, ram, sizeof(s.ram));
+    memcpy(s.ramBuff, ramBuff, sizeof(s.ramBuff));
+}
+
+void hwsprites::load(const State& s)
+{
+    x1 = s.x1;
+    x2 = s.x2;
+    memcpy(ram, s.ram, sizeof(s.ram));
+    memcpy(ramBuff, s.ramBuff, sizeof(s.ramBuff));
 }

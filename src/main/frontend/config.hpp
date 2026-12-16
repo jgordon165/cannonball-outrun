@@ -99,6 +99,7 @@ struct controls_settings_t
     int padconfig[15]; // Joypad Button Config
     int keyconfig[12]; // Keyboard Button Config
     int pad_id;        // Use the N'th joystick on the system.
+    int pad_id2;       // 2 player mode: player 2's joystick (-1: the one after pad_id)
     int analog;        // Use analog controls
     int axis[4];       // Analog Axis
     int asettings[2];  // Analog Settings
@@ -145,6 +146,8 @@ struct engine_settings_t
     int player_car;         // Car Select: last choice (0 Ferrari, then the traffic vehicles)
     int player_car_colour;  // Car Select: last colour
     bool car_select_mirror; // Car Select: mirror the vehicles' turn frames (if they turn the wrong way)
+    bool two_player;        // Enhancement: 2 player split screen (chosen on the attract screens), Arcade mode
+    int split_layout;       // 2 player: 0 side by side, 1 one above the other
 };
 
 class Config

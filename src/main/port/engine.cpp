@@ -25,6 +25,7 @@
 #include "engine/oinputs.hpp"
 #include "engine/ooutputs.hpp"
 #include "engine/omusic.hpp"
+#include "engine/otwoplayer.hpp"
 #include "engine/audio/osoundint.hpp"
 
 // ------------------------------------------------------------------------------------------------
@@ -72,9 +73,8 @@ static void tick()
 
             if (!pause_engine || input.has_pressed(Input::STEP))
             {
-                outrun.tick(tick_frame);
-                if (tick_frame) input.frame_done();
-                osoundint.tick();
+                // The game: outrun.tick(), the controls' frame done, the sound (2 player mode: both games)
+                otwoplayer.frame(tick_frame);
             }
             else
             {
@@ -104,6 +104,7 @@ static void tick()
             break;
 
         case STATE_INIT_MENU:
+            otwoplayer.stop(); // one game again
             oinputs.init();
             outrun.outputs->init();
             menu->init();
@@ -142,6 +143,10 @@ bool port::boot(const std::string& cfg_file)
     input.init(config.controls.pad_id,
                config.controls.keyconfig, config.controls.padconfig,
                config.controls.analog,    config.controls.axis, config.controls.invert, config.controls.asettings);
+    // Player 2 (2 player mode): the next controller, the same layout
+    input2.init(config.controls.pad_id2 >= 0 ? config.controls.pad_id2 : config.controls.pad_id + 1,
+                config.controls.keyconfig, config.controls.padconfig,
+                config.controls.analog,    config.controls.axis, config.controls.invert, config.controls.asettings);
 
     menu = new Menu();
     menu->populate();

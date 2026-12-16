@@ -192,6 +192,7 @@ void Config::load()
     controls.padconfig[14] = pt_config.get("controls.padconfig.limit_r", -1);
     controls.analog        = pt_config.get("controls.analog.<xmlattr>.enabled", 1);
     controls.pad_id        = pt_config.get("controls.pad_id", 0);
+    controls.pad_id2       = pt_config.get("controls.pad_id2", -1);
     controls.axis[0]       = pt_config.get("controls.analog.axis.wheel", -1);
     controls.axis[1]       = pt_config.get("controls.analog.axis.accel", -1);
     controls.axis[2]       = pt_config.get("controls.analog.axis.brake", -1);
@@ -241,6 +242,8 @@ void Config::load()
     engine.player_car      = pt_config.get("engine.player_car", 0);
     engine.player_car_colour = pt_config.get("engine.player_car_colour", 0);
     engine.car_select_mirror = pt_config.get("engine.car_select_mirror", 0) != 0;
+    engine.two_player      = pt_config.get("engine.two_player", 0) != 0;
+    engine.split_layout    = pt_config.get("engine.split_layout", 0) != 0 ? 1 : 0;
 
     if (!engine.hiscore_timer)
         engine.hiscore_timer = HIGHSCORE_TIMER;
@@ -330,6 +333,8 @@ bool Config::save()
     pt_config.put("engine.player_car",      engine.player_car);
     pt_config.put("engine.player_car_colour", engine.player_car_colour);
     pt_config.put("engine.car_select_mirror", (int) engine.car_select_mirror);
+    pt_config.put("engine.two_player",      (int) engine.two_player);
+    pt_config.put("engine.split_layout",    engine.split_layout);
 
     pt_config.put("time_trial.laps",    ttrial.laps);
     pt_config.put("time_trial.traffic", ttrial.traffic);

@@ -14,6 +14,7 @@
 #include "sdl2/input.hpp"
 
 Input input;
+Input input2;
 
 Input::Input(void)
 {
@@ -374,6 +375,11 @@ void Input::handle_joy_hat(SDL_JoyHatEvent* evt)
     keys[DOWN] = evt->value == SDL_HAT_DOWN;
     keys[LEFT] = evt->value == SDL_HAT_LEFT;
     keys[RIGHT] = evt->value == SDL_HAT_RIGHT;
+}
+
+bool Input::owns(SDL_JoystickID which) const
+{
+    return stick != NULL && SDL_JoystickInstanceID(stick) == which;
 }
 
 void Input::set_rumble(bool enable, float strength)

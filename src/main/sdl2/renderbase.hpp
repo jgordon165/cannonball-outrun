@@ -28,7 +28,8 @@ protected:
 	SDL_Surface *surface;
 
     // Palette Lookup
-    uint32_t rgb[S16_PALETTE_ENTRIES * 2];    // Extended to hold shadow colours
+    // Extended to hold shadow colours, then a second bank (shadows too) for the 2 player mode's second screen
+    uint32_t rgb[S16_PALETTE_ENTRIES * 4];
 
     uint32_t *screen_pixels;
 

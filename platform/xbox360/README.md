@@ -12,7 +12,7 @@ This is also the dry run for a later Sega Saturn port: the same SDL-free engine,
 | --- | --- | --- |
 | Main loop | `main.cpp` | one engine frame per vblank, the Guide, the error screen, QUIT to `dashboard.txt` |
 | Display | `video_xenos.c`, `shaders/blit.*` | the engine's screen as one textured quad at the arcade monitor's shape, centred on 720p |
-| Controls | `pad_map.h` | controller 1 (`XamInputGetState`) to the engine's `Input`, in SDL GameController numbering |
+| Controls | `pad_map.h` | controllers 1 and 2 (`XamInputGetState`) to the engine's `input` and `input2`, in SDL GameController numbering |
 | Sound | `audio_queue.h` | the engine's 48 kHz stereo to xsdk's audio driver, paced against the display's clock |
 | Settings | `config.xml` | `res/config.xml` with the console's defaults (full screen) |
 | Build | `CMakeLists.txt`, `../../scripts/setup_xsdk.py`, `../../scripts/build_xbox360.py` | |
@@ -103,6 +103,11 @@ ctest --test-dir build/be
 | Y | coin |
 | X | change view |
 | Back | Cannonball's menu: settings, time trial, continuous mode, QUIT |
+
+**2 Player Mode** (Settings > Engine > Enhancements > 2 PLAYER MODE): the second controller is player 2's, with
+the same layout (its Back doesn't open the menu). On the attract screens, left/right picks 1 PLAYER or 2 PLAYERS and
+Start begins; player 2's Start picks 2 players. The two races share the screen, side by side or one above the other
+(2 PLAYER SCREENS), each at the arcade's resolution (hi-res is halved for it).
 
 Settings live in `config.xml` beside the `.xex`; the menu saves there, and high scores go beside it. A
 `dashboard.txt` beside `default.xex` holding a `.xex` path (for example `usb:\Aurora\Aurora.xex`) makes QUIT start

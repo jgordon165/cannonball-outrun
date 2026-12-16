@@ -69,6 +69,14 @@ inline void map_pad(const Pad& pad, bool buttons[Input::PAD_BUTTONS], int16_t ax
     axes[Input::AXIS_TRIGGERRIGHT] = trigger_axis(pad.right_trigger);
 }
 
+// The shape of the engine's picture (width x height pixels) on screen: the arcade's 320x224 fills a 4:3 monitor, so
+// every mode keeps that pixel shape (widescreen's extra columns, hi-res's doubled pixels, the 2 player mode's two
+// screens side by side or one above the other).
+inline float screen_aspect(int width, int height) {
+    if (width <= 0 || height <= 0) return 4.0f / 3.0f;
+    return (4.0f * 224.0f) / (3.0f * 320.0f) * float(width) / float(height);
+}
+
 // The engine's motor (0..1) to the controller's two motors.
 inline void rumble_speeds(float strength, uint16_t& left, uint16_t& right) {
     if (strength <= 0.f) { left = right = 0; return; }

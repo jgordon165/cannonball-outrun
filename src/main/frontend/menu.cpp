@@ -152,6 +152,8 @@ void Menu::populate_for_pc()
     menu_enhancements.push_back(ENTRY_OBJECTS);
     menu_enhancements.push_back(ENTRY_PROTOTYPE);
     menu_enhancements.push_back(ENTRY_CARSELECT);
+    menu_enhancements.push_back(ENTRY_TWOPLAYER);
+    menu_enhancements.push_back(ENTRY_SPLIT);
     menu_enhancements.push_back(ENTRY_BACK);
 }
 
@@ -786,6 +788,8 @@ void Menu::tick_menu()
             else if (SELECTED(ENTRY_PROTOTYPE))         config.engine.prototype ^= 1;
             else if (SELECTED(ENTRY_TIMER))             config.engine.fix_timer ^= 1;
             else if (SELECTED(ENTRY_CARSELECT))         config.engine.car_select = !config.engine.car_select;
+            else if (SELECTED(ENTRY_TWOPLAYER))         config.engine.two_player = !config.engine.two_player;
+            else if (SELECTED(ENTRY_SPLIT))             config.engine.split_layout ^= 1;
             else if (SELECTED(ENTRY_BACK))              menu_back();
         }
         else if (menu_selected == &menu_handling)
@@ -944,6 +948,8 @@ void Menu::refresh_menu()
             else if (SELECTED(ENTRY_S_BUGS))        set_menu_text(ENTRY_S_BUGS, config.engine.fix_bugs ? "ON" : "OFF");
             else if (SELECTED(ENTRY_TIMER))         set_menu_text(ENTRY_TIMER, config.engine.fix_timer ? "ON" : "OFF");
             else if (SELECTED(ENTRY_CARSELECT))     set_menu_text(ENTRY_CARSELECT, config.engine.car_select ? "ON" : "OFF");
+            else if (SELECTED(ENTRY_TWOPLAYER))     set_menu_text(ENTRY_TWOPLAYER, config.engine.two_player ? "ON" : "OFF");
+            else if (SELECTED(ENTRY_SPLIT))         set_menu_text(ENTRY_SPLIT, config.engine.split_layout ? "ABOVE BELOW" : "SIDE BY SIDE");
         }
         else if (menu_selected == &menu_handling)
         {

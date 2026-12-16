@@ -31,6 +31,7 @@
 #include "engine/otiles.hpp"
 #include "engine/otraffic.hpp"
 #include "engine/outils.hpp"
+#include "engine/otwoplayer.hpp"
 
 Outrun outrun;
 
@@ -67,6 +68,7 @@ Outrun::~Outrun()
 
 void Outrun::init()
 {
+    otwoplayer.stop(); // one game
     freeze_timer = cannonball_mode == MODE_TTRIAL ? true : config.engine.freeze_timer;
     video.enabled = false;
     select_course(config.engine.jap != 0, config.engine.prototype != 0);
@@ -233,7 +235,7 @@ void Outrun::jump_table()
             if (!tick_frame)
             {
                 // Check for start button if credits are remaining and set state to Music Selection
-                if (ostats.credits && input.is_pressed_clear(Input::START))
+                if (otwoplayer.continue_start())
                     game_state = GS_INIT_MUSIC;
             }
             break;
@@ -333,7 +335,7 @@ void Outrun::main_switch()
             ohiscore.display_scores();
             ohud.draw_credits();
             ohud.draw_insert_coin();
-            if (ostats.credits)
+            if (otwoplayer.title_tick())
                 game_state = GS_INIT_MUSIC;
             else if (decrement_timers())
                 game_state = GS_INIT_LOGO;
@@ -356,7 +358,7 @@ void Outrun::main_switch()
             ohud.draw_insert_coin();
             ologo.tick();
 
-            if (ostats.credits)
+            if (otwoplayer.title_tick())
                 game_state = GS_INIT_MUSIC;
             else if (decrement_timers())
             {
@@ -421,6 +423,8 @@ void Outrun::main_switch()
             // Car Select enhancement: hold the start line for the choice of car
             if (config.engine.car_select)
                 ocarselect.begin();
+            // 2 player mode: two games from here (at the end of this frame)
+            otwoplayer.game_starting();
             // fall through
 
         //  Start Game - Car Driving In
@@ -430,6 +434,12 @@ void Outrun::main_switch()
             {
                 if (!ocarselect.tick())
                     ostats.frame_counter = ostats.frame_reset + 50; // a full start sequence from here
+                break;
+            }
+            // 2 player mode: the lights wait for both players
+            if (otwoplayer.hold_start())
+            {
+                ostats.frame_counter = ostats.frame_reset + 50;
                 break;
             }
             // fall through
@@ -515,7 +525,9 @@ void Outrun::main_switch()
         case GS_GAMEOVER:
             if (cannonball_mode == MODE_ORIGINAL)
             {
-                if (decrement_timers())
+                if (otwoplayer.split)
+                    otwoplayer.game_over_tick(); // waits for the other player, then the results map
+                else if (decrement_timers())
                     game_state = GS_INIT_MAP;
             }
             else if (cannonball_mode == MODE_CONT)
@@ -541,6 +553,7 @@ void Outrun::main_switch()
         case GS_INIT_MAP:
             omap.init();
             ohud.blit_text2(TEXT2_COURSEMAP);
+            otwoplayer.draw_results(); // 2 player mode: who won
             game_state = GS_MAP;
             // fall through
 
@@ -569,6 +582,7 @@ void Outrun::main_switch()
             ostats.time_counter = config.engine.hiscore_timer;
             ostats.frame_counter = ostats.frame_reset;
             ohiscore.init();
+            otwoplayer.setup_hiscore(); // 2 player mode: both scores into the table
             osoundint.queue_sound(sound::NEW_COMMAND);
             osoundint.queue_sound(sound::FM_RESET);
             cannonball::audio.clear_wav();
@@ -579,16 +593,12 @@ void Outrun::main_switch()
             ohiscore.tick(); // Do High Score Logic
             ohud.draw_credits();
 
+            // 2 player mode: waits for the other player
+            if (otwoplayer.split)
+                otwoplayer.hiscore_tick();
             // If countdown has expired
-            if (decrement_timers())
-            {
-                //ROM:0000B700                 bclr    #5,(ppi1_value).l                   ; Turn screen off (not activated until PPI written to)
-                oferrari.car_ctrl_active = true; // 0 : Allow road updates
-                init_jump_table();
-                oinitengine.init(cannonball_mode == MODE_TTRIAL ? ttrial.level : 0);
-                //ROM:0000B716                 bclr    #0,(byte_260550).l
-                game_state = GS_REINIT;          // Reinit game to attract mode
-            }
+            else if (decrement_timers())
+                leave_best2();
             break;
 
         // ----------------------------------------------------------------------------------------
@@ -801,7 +811,7 @@ void Outrun::tick_attract()
         }
     }
 
-    if (ostats.credits)
+    if (otwoplayer.title_tick())
         game_state = GS_INIT_MUSIC;
 
     else if (decrement_timers())
@@ -811,9 +821,20 @@ void Outrun::tick_attract()
     }
 }
 
+// End of the Best OutRunners screen: back to the attract mode
+void Outrun::leave_best2()
+{
+    //ROM:0000B700                 bclr    #5,(ppi1_value).l                   ; Turn screen off (not activated until PPI written to)
+    oferrari.car_ctrl_active = true; // 0 : Allow road updates
+    init_jump_table();
+    oinitengine.init(cannonball_mode == MODE_TTRIAL ? ttrial.level : 0);
+    //ROM:0000B716                 bclr    #0,(byte_260550).l
+    game_state = GS_REINIT;          // Reinit game to attract mode
+}
+
 void Outrun::check_freeplay_start()
 {
-    if (config.engine.freeplay)
+    if (config.engine.freeplay && !otwoplayer.owns_start())
     {
         if (!ostats.credits && input.has_pressed(Input::START))
         {

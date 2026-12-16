@@ -92,6 +92,9 @@ public:
     int get_axis_config();
     void set_rumble(bool, float strength = 1.0f);
 
+    // Is this joystick (an SDL event's instance id) this input's controller? (2 player mode: events by controller)
+    bool owns(SDL_JoystickID which) const;
+
 private:
     static const int CENTRE = 0x80;
 
@@ -123,3 +126,5 @@ private:
 };
 
 extern Input input;
+// Player 2's controller (2 player mode): config.controls.pad_id2, no keyboard
+extern Input input2;

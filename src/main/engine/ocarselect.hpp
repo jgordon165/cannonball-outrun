@@ -75,6 +75,9 @@ public:
     // straight), so it changes with every change of direction as the minicar does. Sets the sprite's frame, zoom, facing and colour; returns the x offset
     // that puts the vehicle's pixels where the minicar's would be. The vehicle is shrunk to the minicar's width.
     int16_t map_car(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom);
+    // The same for the Ferrari in another colour (palette pal, OFerrari::ferrari_pal), whose minicar is always red:
+    // its own turning frames, shrunk to the minicar's width (the 2 player mode's results map)
+    int16_t map_ferrari(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom, uint16_t pal);
 
     // The turning view shown (0 straight, 1 right, 2 rightmost) and the zoom the vehicle is drawn at
     int view() const { return level; }
@@ -160,6 +163,9 @@ private:
         int16_t x;
     };
     MapFit map_fit[3];
+    MapFit ferrari_fit[3];
+    void fit_minicar(oentry* sprite, uint32_t minicar, uint8_t minicar_zoom, uint32_t addr, bool mirrored, int key,
+                     MapFit& f);
 
     void build();
     void fit();
