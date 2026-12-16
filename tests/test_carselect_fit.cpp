@@ -149,12 +149,14 @@ int main(int, char**)
         put8(p + 6, (uint8_t) (gfx * 2));
         put8(p + 7, (uint8_t) gfx);
     }
-    // (the full-turn view, slot 3, is a copy at its own address, to tell the views apart)
-    const uint32_t VEHICLE_FULL = 0x30200;
+    // (the part- and full-turn views, slots 2 and 3, are copies at their own addresses, to tell the views apart)
+    const uint32_t VEHICLE_PART = 0x30700, VEHICLE_FULL = 0x30200;
+    put_header(VEHICLE_PART, 0x100);
     put_header(VEHICLE_FULL, 0x100);
     for (int gfx = 0; gfx < 3; gfx++)
         for (int slot = 0; slot < 8; slot++)
-            put32(outrun.adr.traffic_data + (gfx << 5) + (slot << 2), (slot & 3) == 3 ? VEHICLE_FULL : VEHICLE_HEADER);
+            put32(outrun.adr.traffic_data + (gfx << 5) + (slot << 2),
+                (slot & 3) == 3 ? VEHICLE_FULL : (slot & 3) == 2 ? VEHICLE_PART : VEHICLE_HEADER);
 
     // The course map's minicar, one header per direction
     outrun.adr.sprite_minicar_right = 0x30300;
@@ -260,7 +262,8 @@ int main(int, char**)
     CHECK(slid[1] <= slid[2] && slid[2] <= slid[3] && slid[1] < slid[3]);
 
     // The course map: the chosen vehicle in the minicar's place, as wide as it, centred where it is, in its colour;
-    // the full-turn view heading right, straight on heading up or down. Ferrari: the minicar left alone.
+    // a view per direction (full turn right, part turn up, straight down), so it changes as the minicar does, and
+    // back again. Ferrari: the minicar left alone.
     {
         oentry mini;
         std::memset(&mini, 0, sizeof(mini));
@@ -277,7 +280,7 @@ int main(int, char**)
                 mini.addr = dirs[d];
                 mini.zoom = MINI_ZOOM;
                 const int16_t dx = ocarselect.map_car(&mini, dirs[d], MINI_ZOOM);
-                CHECK(mini.addr == (d == 0 ? VEHICLE_FULL : VEHICLE_HEADER));
+                CHECK(mini.addr == (d == 0 ? VEHICLE_FULL : d == 1 ? VEHICLE_PART : VEHICLE_HEADER));
                 CHECK(mini.zoom < MINI_ZOOM);
                 int vm, vw;
                 CHECK(centre(mini.addr, mini.zoom, false, dx, vm, vw));
@@ -288,6 +291,21 @@ int main(int, char**)
                 CHECK(mini.pal_src == 0x40 + 2 * (vehicle - 1 + 3)); // its second colour
             }
         }
+        // Along a route: right, up, right, down, right: the vehicle's view follows every change, each centred
+        ocarselect.choose(2, 0);
+        const int route[] = { 0, 1, 0, 2, 0 };
+        uint32_t last = 0;
+        for (int d : route)
+        {
+            mini.addr = dirs[d];
+            mini.zoom = MINI_ZOOM;
+            const int16_t dx = ocarselect.map_car(&mini, dirs[d], MINI_ZOOM);
+            CHECK(mini.addr != last);
+            last = mini.addr;
+            int vm, vw;
+            CHECK(centre(mini.addr, mini.zoom, false, dx, vm, vw) && dx + vm >= mm - 1 && dx + vm <= mm + 1);
+        }
+
         ocarselect.choose(0, 0);
         mini.addr = outrun.adr.sprite_minicar_up;
         mini.zoom = MINI_ZOOM;
