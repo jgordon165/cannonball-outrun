@@ -36,7 +36,10 @@
 #include "engine/otraffic.hpp"
 #include "engine/outils.hpp"
 #include "engine/outrun.hpp"
+#include "engine/audio/osound.hpp"
 #include "engine/audio/osoundint.hpp"
+#include "hwaudio/segapcm.hpp"
+#include "hwaudio/ym2151.hpp"
 
 OTwoPlayer otwoplayer;
 
@@ -88,6 +91,8 @@ struct Context
 };
 
 static Context contexts[2];
+// Player 2's controls as the game reads them, during player 2's name entry (player 1's game, player 2's controller)
+static Blob<OInputs> inputs2;
 // Player 2's game's outputs (rumble, lamps): its own, so player 1's controller doesn't rumble for player 2
 static OOutputs outputs2;
 
@@ -179,6 +184,7 @@ void OTwoPlayer::clone()
 static const int ROW_CHOICE  = 23; // attract screens: 1 PLAYER  2 PLAYERS
 static const int ROW_WAITING = 19; // start line and game over: WAITING FOR PLAYER n
 static const int ROW_RESULT  = 22; // course map: the result
+static const int ROW_TURN    = 25; // Best OutRunners: whose entry
 
 static void text_centred(int row, const char* text, uint16_t pal)
 {
@@ -199,13 +205,16 @@ OTwoPlayer::OTwoPlayer()
     choice = 1;
     wheel_was = 0;
     choice_shown = false;
-    split_race = split_hiscore = false;
+    split_race = false;
     go = false;
     results = false;
     win = -1;
+    hs_turn = -1;
+    sound2 = false;
+    std::memset(peer, 0, sizeof(peer));
     for (int p = 0; p < 2; p++)
     {
-        ready[p] = over[p] = done[p] = waiting_shown[p] = false;
+        ready[p] = over[p] = waiting_shown[p] = false;
         waited[p] = 0;
         hiscore_pos[p] = -1;
     }
@@ -292,7 +301,7 @@ bool OTwoPlayer::continue_start()
 {
     if (!enabled())
         return ostats.credits && input.is_pressed_clear(Input::START);
-    if (split) return false;
+    if (split || hs_turn >= 0) return false;
     // A START held (this runs between logic ticks, after the press's tick): player 1's for 1 player, player 2's
     // for 2 (no choice shown on this screen)
     choice = 1;
@@ -473,7 +482,7 @@ int16_t OTwoPlayer::map_look(int player, oentry* sprite, uint32_t minicar, uint8
 }
 
 // ------------------------------------------------------------------------------------------------
-// Best OutRunners
+// Best OutRunners: one screen, each player's entry in turn
 // ------------------------------------------------------------------------------------------------
 
 void OTwoPlayer::insert_both(OHiScore& table, const score_entry& e0, const score_entry& e1, int& pos0, int& pos1)
@@ -490,55 +499,64 @@ void OTwoPlayer::insert_both(OHiScore& table, const score_entry& e0, const score
 
 void OTwoPlayer::setup_hiscore()
 {
+    hs_turn = -1;
     if (!results) return;
 
     insert_both(ohiscore, res[0].entry, res[1].entry, hiscore_pos[0], hiscore_pos[1]);
-    ohiscore.preset_entry(hiscore_pos[0]);
-    ohiscore.defer_save = true;
-    ostats.score = res[0].score;
+    ohiscore.defer_save = false;
 
-    // A high score for player 2 only: the tune player 1's game would have played
+    // A high score for player 2 only: the tune player 1's entry would have played
     if (hiscore_pos[0] < 0 && hiscore_pos[1] >= 0)
     {
         osoundint.queue_sound(sound::PCM_WAVE);
         osoundint.queue_sound(sound::MUSIC_LASTWAVE);
     }
-    split_hiscore = true;
+    start_turn(0);
+}
+
+// A player's turn: their entry (or their score), the table drawn again for it
+void OTwoPlayer::start_turn(int player)
+{
+    hs_turn = player;
+    if (player == 1)
+    {
+        ohiscore.init();
+        ostats.time_counter  = config.engine.hiscore_timer;
+        ostats.frame_counter = ostats.frame_reset;
+    }
+    // The tune plays once, from the first entry
+    ohiscore.preset_entry(hiscore_pos[player], player == 0);
+    if (player == 1)
+        inputs2.save(oinputs); // player 2's controls start from here
+    ostats.score = res[player].score;
 }
 
 void OTwoPlayer::hiscore_tick()
 {
-    if (!done[current])
-    {
-        if (outrun.decrement_timers())
-            done[current] = true;
-    }
-}
+    if (hs_turn < 0) return;
 
-void OTwoPlayer::finish_hiscore()
-{
-    // Player 2's initials into player 1's table, which is saved
-    save(0);
-    load(1);
-    const int p2 = hiscore_pos[1];
-    score_entry e2;
-    std::memset(&e2, 0, sizeof(e2));
-    if (p2 >= 0) e2 = ohiscore.scores[p2];
-    load(0);
-    if (p2 >= 0)
-    {
-        ohiscore.scores[p2].initial1 = e2.initial1;
-        ohiscore.scores[p2].initial2 = e2.initial2;
-        ohiscore.scores[p2].initial3 = e2.initial3;
-    }
-    ohiscore.defer_save = false;
-    if (hiscore_pos[0] >= 0 || p2 >= 0)
-        config.save_scores(true);
+    // Whose turn it is
+    text_centred(ROW_TURN, hs_turn == 0 ? "PLAYER 1" : "PLAYER 2", OHud::PINK);
 
+    if (!outrun.decrement_timers())
+        return;
+
+    if (hs_turn == 0)
+    {
+        start_turn(1);
+        return;
+    }
+
+    // Both done: the table was saved as each entry finished
+    hs_turn = -1;
     results = false;
     omap.clear_rival();
-    end_split();
     outrun.leave_best2();
+}
+
+bool OTwoPlayer::wants_pad2() const
+{
+    return enabled() || split || hs_turn >= 0;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -558,10 +576,96 @@ void OTwoPlayer::swap_input()
     swap_bytes(input, input2);
 }
 
+// ------------------------------------------------------------------------------------------------
+// Player 2's sound: a sound program and PCM chip of its own, mixed in by the frontend (second_pcm)
+// ------------------------------------------------------------------------------------------------
+
+static OSound    osound2;
+static SegaPCM*  pcm2;
+static YM2151*   ym2;        // the program writes to an FM chip; never mixed (player 2 plays no music)
+static uint8_t   pcm_ram2[OSoundInt::PCM_RAM_SIZE];
+
+// In player 2's game: its sound commands and engine data go to the second sound program
+void OTwoPlayer::start_sound2()
+{
+    sound2 = config.sound.enabled != 0;
+    if (!sound2) return;
+
+    if (pcm2 == NULL)
+        pcm2 = new SegaPCM(OSoundInt::SOUND_CLOCK, &roms.pcm, pcm_ram2, SegaPCM::BANK_512);
+    if (ym2 == NULL)
+        ym2 = new YM2151(0.5f, OSoundInt::SOUND_CLOCK);
+    pcm2->init(config.sound.rate, config.fps);
+    ym2->init(config.sound.rate, config.fps);
+    std::memset(pcm_ram2, 0, sizeof(pcm_ram2));
+    osound2.init(ym2, pcm_ram2);
+
+    osoundint.target       = &osound2;
+    osoundint.effects_only = true;
+    osoundint.reset();
+}
+
+SegaPCM* OTwoPlayer::second_pcm() const
+{
+    return (split && sound2) ? pcm2 : NULL;
+}
+
+// ------------------------------------------------------------------------------------------------
+// The other player on the road
+// ------------------------------------------------------------------------------------------------
+
+void OTwoPlayer::capture_peer(int player)
+{
+    Peer& p = peer[player];
+    p.racing   = outrun.game_state == GS_INGAME && oinitengine.rd_split_state == 0;
+    p.stage    = ostats.cur_stage;
+    p.route    = ostats.route_info;
+    p.road_pos = oroad.road_pos;
+    p.car_x    = oinitengine.car_x_pos;
+    p.speed    = (uint16_t) (oinitengine.car_increment >> 16);
+
+    // The car as drawn: the Ferrari's sprite (or the chosen vehicle in it), or the crash's while that is shown
+    const oentry* car = &osprites.jump_table[OSprites::SPRITE_FERRARI];
+    const oentry* crash = &osprites.jump_table[OSprites::SPRITE_CRASH];
+    if (!(car->control & OSprites::ENABLE) && (crash->control & OSprites::ENABLE))
+        car = crash;
+    p.addr  = car->addr;
+    p.pal   = car->pal_src;
+    p.hflip = (car->control & OSprites::HFLIP) != 0;
+    p.zoom  = car->zoom ? car->zoom : 0x7F;
+}
+
+void OTwoPlayer::rival_tick()
+{
+    if (!split) return;
+    const Peer& me    = peer[current];
+    const Peer& other = peer[current ^ 1];
+
+    // On the same road: the same stage and route, both racing (not in a road split, where the roads part)
+    const bool same_road = other.racing && outrun.game_state == GS_INGAME && oinitengine.rd_split_state == 0 &&
+                           other.stage == ostats.cur_stage && other.route == ostats.route_info;
+    (void) me;
+
+    OTraffic::Rival r;
+    r.show     = same_road;
+    r.distance = (int64_t) other.road_pos - (int64_t) oroad.road_pos;
+    r.car_x    = other.car_x;
+    r.speed    = other.speed;
+    r.addr     = other.addr;
+    r.pal      = other.pal;
+    r.hflip    = other.hflip;
+    r.zoom     = other.zoom;
+    otraffic.tick_rival(r);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Splitting and joining
+// ------------------------------------------------------------------------------------------------
+
 void OTwoPlayer::begin_split(bool race)
 {
     clone();
-    // Player 2's game: its own car colour (no Car Select: blue, or red if player 1's is blue), its score
+    // Player 2's game: its own car colour (no Car Select: blue, or red if player 1's is blue), its own sound
     load(1);
     if (race)
     {
@@ -571,18 +675,11 @@ void OTwoPlayer::begin_split(bool race)
         else
             oferrari.set_colour(colour);
     }
-    else
-    {
-        // The name entry: player 2's own, from the start
-        ohiscore.init();
-        ohiscore.preset_entry(hiscore_pos[1]);
-        ohiscore.defer_save = true;
-        ostats.score = res[1].score;
-        ostats.time_counter = config.engine.hiscore_timer;
-        ostats.frame_counter = ostats.frame_reset;
-    }
+    start_sound2();
+    capture_peer(1);
     save(1);
     load(0);
+    capture_peer(0);
 
     // Player 2 used a credit too
     if (race && ostats.credits > 0 && !config.engine.freeplay)
@@ -592,7 +689,7 @@ void OTwoPlayer::begin_split(bool race)
 
     for (int p = 0; p < 2; p++)
     {
-        ready[p] = over[p] = done[p] = waiting_shown[p] = false;
+        ready[p] = over[p] = waiting_shown[p] = false;
         waited[p] = 0;
     }
     go = false;
@@ -613,7 +710,9 @@ void OTwoPlayer::end_split()
 {
     if (!split) return;
     split = false;
+    sound2 = false;
     if (current != 0) load(0);
+    otraffic.hide_rival();
     video.end_split();
     video.palette_bank = 0;
 }
@@ -626,12 +725,15 @@ void OTwoPlayer::stop()
         split = false;
         video.end_split();
     }
+    sound2 = false;
+    otraffic.hide_rival();
     video.palette_bank = 0;
     ohiscore.defer_save = false;
     omap.clear_rival();
-    split_race = split_hiscore = false;
+    split_race = false;
     starting = false;
     results = false;
+    hs_turn = -1;
     go = false;
 }
 
@@ -639,7 +741,23 @@ void OTwoPlayer::frame(bool tick_frame)
 {
     if (!split)
     {
+        // Player 2's name entry: player 1's game, on player 2's controller (and player 2's own reading of it)
+        const bool p2_controls = hs_turn == 1;
+        Blob<OInputs> inputs1;
+        if (p2_controls)
+        {
+            inputs1.save(oinputs);
+            inputs2.load(oinputs);
+            swap_input();
+            if (tick_frame) oinputs.tick();
+        }
         outrun.tick(tick_frame);
+        if (p2_controls)
+        {
+            swap_input();
+            inputs2.save(oinputs);
+            inputs1.load(oinputs);
+        }
         if (tick_frame)
         {
             input.frame_done();
@@ -653,10 +771,11 @@ void OTwoPlayer::frame(bool tick_frame)
         outrun.tick(tick_frame);
         if (tick_frame) input.frame_done();
         osoundint.tick();
+        capture_peer(0);
         video.draw_view(0);
         save(0);
 
-        // Player 2, on the second controller
+        // Player 2, on the second controller, into its own sound program
         load(1);
         swap_input();
         if (tick_frame)
@@ -670,7 +789,11 @@ void OTwoPlayer::frame(bool tick_frame)
             input.set_rumble(outrun.outputs->is_set(OOutputs::D_MOTOR), config.controls.rumble);
             input.frame_done();
         }
-        osoundint.queue_clear(); // player 2's game is silent
+        if (sound2)
+            osoundint.tick();
+        else
+            osoundint.queue_clear();
+        capture_peer(1);
         video.draw_view(1);
         swap_input();
         save(1);
@@ -696,18 +819,11 @@ void OTwoPlayer::frame(bool tick_frame)
         split_race = false;
         begin_split(true);
     }
-    else if (split_hiscore)
-    {
-        split_hiscore = false;
-        begin_split(false);
-    }
     else if (split)
     {
         const int state0 = outrun.game_state;
         const int state1 = contexts[1].outrun.get().game_state;
         if (over[0] && over[1] && state0 == GS_GAMEOVER && state1 == GS_GAMEOVER)
             finish_race();
-        else if (done[0] && done[1] && state0 == GS_BEST2 && state1 == GS_BEST2)
-            finish_hiscore();
     }
 }

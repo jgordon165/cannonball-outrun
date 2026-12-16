@@ -1,7 +1,8 @@
 // The 2 player mode (engine/otwoplayer.*) without a ROM set: each player's game kept apart (engine objects, video
 // RAM, palette, the random generator, the car choice), the split picture with each half in its own colours (side by
-// side, stacked, hi-res halved), both scores into the Best OutRunners table, the winner, and the 1 or 2 player
-// choice with its credits. Runs big-endian too.
+// side, stacked, hi-res halved), both scores into the Best OutRunners table, the winner, the 1 or 2 player choice
+// with its credits, the other player's car on the road (depth, side, running into it) and player 2's sound
+// filter. Runs big-endian too.
 #include <cstdio>
 #include <cstring>
 
@@ -18,6 +19,10 @@
 #include "engine/ostats.hpp"
 #include "engine/outils.hpp"
 #include "engine/oinputs.hpp"
+#include "engine/oinitengine.hpp"
+#include "engine/osprites.hpp"
+#include "engine/otraffic.hpp"
+#include "engine/audio/osoundint.hpp"
 
 int    cannonball::state       = cannonball::STATE_BOOT;
 double cannonball::frame_ms    = 0;
@@ -356,6 +361,113 @@ int main(int, char**)
         CHECK(!otwoplayer.enabled());
         outrun.cannonball_mode = Outrun::MODE_ORIGINAL;
         config.engine.two_player = 0;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // The other player's car on the road, as traffic
+    // ---------------------------------------------------------------------------------------------
+    {
+        // Depth: alongside at 0x200, then smaller the further ahead, by e every CAR_BASE_INC * 2048 of road
+        CHECK(OTraffic::rival_depth(0) == 0x200);
+        const int64_t k = 0x12F * 2048;
+        const int32_t one_e = OTraffic::rival_depth(k);
+        CHECK(one_e >= 187 && one_e <= 189);                  // 512 / e
+        CHECK(OTraffic::rival_depth(k / 4) > OTraffic::rival_depth(k / 2));
+        CHECK(OTraffic::rival_depth(10 * k) == 0);            // past the horizon
+
+        outrun.game_state = GS_INGAME;
+        outrun.tick_frame = true;
+        oroad.road_width = 0xB0 << 16;
+        oroad.road_pos = 0x200 << 16;                         // past the stage's start (no bumps before 0x80)
+        oinitengine.car_increment = 0x100 << 16;
+        oinitengine.car_x_pos = 0x40;
+        oentry& rv = osprites.jump_table[OSprites::SPRITE_RIVAL];
+        // The roads' centres on screen at each depth, relative to this player's car (the screen's centre): the
+        // left road at car_x_pos - width, the right at car_x_pos + width, scaled by depth (as the road code
+        // leaves them on a straight road)
+        for (int z = 0; z < 0x200; z++)
+        {
+            oroad.road0_h[z] = (int16_t) (((oinitengine.car_x_pos - (oroad.road_width >> 16)) * z) >> 9);
+            oroad.road1_h[z] = (int16_t) (((oinitengine.car_x_pos + (oroad.road_width >> 16)) * z) >> 9);
+        }
+
+        OTraffic::Rival r;
+        std::memset(&r, 0, sizeof(r));
+        r.show = true;
+        r.speed = 0xA0;
+        r.addr = 0x1000;
+        r.pal = 3;
+        r.zoom = 0x7F;
+
+        // Left of centre (car_x_pos > 0): the left road; in line with this player when xw1 + car_x - width is 0
+        r.distance = k / 2;
+        r.car_x = 0x40;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::ENABLE) != 0);
+        CHECK((rv.control & OSprites::TRAFFIC_RHS) == 0);
+        CHECK(rv.xw1 + oinitengine.car_x_pos - (oroad.road_width >> 16) == 0);
+        CHECK((rv.z >> 16) == OTraffic::rival_depth(k / 2));
+        CHECK(rv.zoom < 0x7F && rv.zoom > 0);                  // smaller than alongside
+        CHECK(rv.addr == 0x1000 && rv.pal_src == 3);
+
+        // Right of centre: the right road, the same relation (car_x + width + xw1 is the difference)
+        r.car_x = -0x30;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::TRAFFIC_RHS) != 0);
+        CHECK(oinitengine.car_x_pos + (oroad.road_width >> 16) + rv.xw1 == oinitengine.car_x_pos - r.car_x);
+
+        // Behind, beyond the horizon, or on another road: not drawn
+        r.distance = -1000;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::ENABLE) == 0);
+        r.distance = 20 * k;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::ENABLE) == 0);
+        r.distance = k / 2;
+        r.show = false;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::ENABLE) == 0);
+
+        // Right in front, in line: run into it as into traffic (this car slowed to its speed less 80, a bump)
+        r.show = true;
+        r.car_x = 0x40;
+        r.distance = 1000;                                    // depth over 0x1D8
+        rv.width = 40;
+        otraffic.collision_traffic = 0;
+        otraffic.tick_rival(r);
+        CHECK((rv.z >> 16) >= 0x1D8);
+        CHECK(otraffic.collision_traffic == 1);
+        CHECK((oinitengine.car_increment >> 16) == 0xA0 - 80);
+        // To one side: no bump
+        oinitengine.car_increment = 0x100 << 16;
+        otraffic.collision_traffic = 0;
+        r.car_x = 0x40 + 0x400;
+        otraffic.tick_rival(r);
+        CHECK(otraffic.collision_traffic == 0);
+        // Not before the stage's first stretch of road (as traffic)
+        r.car_x = 0x40;
+        oroad.road_pos = 0x10 << 16;
+        otraffic.tick_rival(r);
+        CHECK(otraffic.collision_traffic == 0);
+        otraffic.hide_rival();
+        outrun.game_state = GS_INIT;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Player 2's sound: effects only (its music, voices, crowd and coin would repeat player 1's)
+    // ---------------------------------------------------------------------------------------------
+    {
+        CHECK(OSoundInt::is_effect(sound::CRASH1));
+        CHECK(OSoundInt::is_effect(sound::REBOUND));
+        CHECK(OSoundInt::is_effect(sound::INIT_SLIP));
+        CHECK(OSoundInt::is_effect(sound::STOP_SLIP));
+        CHECK(!OSoundInt::is_effect(sound::MUSIC_BREEZE));
+        CHECK(!OSoundInt::is_effect(sound::MUSIC_LASTWAVE));
+        CHECK(!OSoundInt::is_effect(sound::VOICE_GETREADY));
+        CHECK(!OSoundInt::is_effect(sound::INIT_CHEERS));
+        CHECK(!OSoundInt::is_effect(sound::COIN_IN));
+        CHECK(!OSoundInt::is_effect(sound::PCM_WAVE));
+        CHECK(otwoplayer.second_pcm() == NULL);               // nothing to mix with one game
     }
 
     otwoplayer.stop();

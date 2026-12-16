@@ -15,6 +15,8 @@
 #include "hwaudio/ym2151.hpp"
 #include "engine/audio/commands.hpp"
 
+class OSound;
+
 class OSoundInt
 {
 public:
@@ -54,9 +56,17 @@ public:
     // The SegaPCM chip's RAM (0x100 bytes), for tests that drive the chip directly
     uint8_t* get_pcm_ram() { return pcm_ram; }
 
-private:
+    // The sound program the commands and engine data go to (osound; the 2 player mode's player 2 has its own)
+    OSound* target;
+    // Only sound effects reach it: no music, voices, crowd or coin (the 2 player mode's player 2, whose game
+    // would otherwise play everything player 1's does a second time)
+    bool effects_only;
+    static bool is_effect(uint8_t cmd);
+
     // 4 MHz
     static const uint32_t SOUND_CLOCK = 4000000;
+
+private:
 
     // Fractionally counts number of times audio code must be called
     // We call the audio code 125 times per frame from a timing perspective.

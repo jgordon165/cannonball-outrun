@@ -256,6 +256,7 @@ void Outrun::jump_table()
             olevelobjs.do_sprite_routine();                 // replaces calling each sprite individually
             if (!config.engine.disable_traffic)
                 otraffic.tick();                            // Spawn & Tick Traffic
+            otwoplayer.rival_tick();                        // 2 player mode: the other player's car
             if (tick_frame) oinitengine.init_crash_bonus(); // Initalize crash sequence or bonus code
             oferrari.tick();
             if (oferrari.state != OFerrari::FERRARI_END_SEQ)
@@ -593,8 +594,8 @@ void Outrun::main_switch()
             ohiscore.tick(); // Do High Score Logic
             ohud.draw_credits();
 
-            // 2 player mode: waits for the other player
-            if (otwoplayer.split)
+            // 2 player mode: each player's entry in turn
+            if (otwoplayer.hiscore_active())
                 otwoplayer.hiscore_tick();
             // If countdown has expired
             else if (decrement_timers())

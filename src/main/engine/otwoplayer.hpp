@@ -26,9 +26,17 @@
         GAME OVER for the other.
       - Then one screen again: the course map with both cars driving their
         routes, in their own cars and colours, and the result.
-      - Then the Best OutRunners screen, split again: both scores are in the
-        table, and each player enters their initials on their own half at
-        the same time (a player without a high score sees their score).
+      - Then the Best OutRunners screen: both scores are in the table, and
+        each player enters their initials in turn, player 1 then player 2,
+        on player 2's controller for player 2 (a player without a high
+        score sees their score).
+      - Both races are on the same roads: when both players are on the same
+        stage and route, each sees the other's car on the road ahead as
+        traffic (in the other's car and colour), and runs into it as into
+        traffic.
+      - Player 2's game has a sound program and PCM chip of its own, mixed
+        in: its engine, traffic noise and effects (no music or voices,
+        which player 1's game plays).
 
     See license.txt for more details.
 ***************************************************************************/
@@ -39,6 +47,7 @@
 #include "engine/ohiscore.hpp"
 
 struct oentry;
+class SegaPCM;
 
 class OTwoPlayer
 {
@@ -92,10 +101,16 @@ public:
     // The course map's cars in the results: sets the sprite's look for a player's car (their vehicle, or their
     // Ferrari in its colour) and returns the x offset that puts it where the minicar would be
     int16_t map_look(int player, oentry* sprite, uint32_t minicar, uint8_t zoom);
-    // GS_INIT_BEST2 after a 2 player game: both scores into the table; the name entry splits at the end of the frame
+    // GS_INIT_BEST2 after a 2 player game: both scores into the table, then player 1's name entry
     void setup_hiscore();
-    // GS_BEST2 in a split game, in place of its timer: waits there for the other player
+    // GS_BEST2 after a 2 player game: each player's turn, in place of its timer
+    bool hiscore_active() const { return hs_turn >= 0; }
     void hiscore_tick();
+    // The other player's car on this player's road (after the traffic, each tick of a race in a split game)
+    void rival_tick();
+
+    // Player 2's sound chip, to mix in (NULL when it's not playing)
+    SegaPCM* second_pcm() const;
 
     // ---------------------------------------------------------------------------------------------
     // The frontend's hooks (main.cpp, port/engine.cpp)
@@ -106,6 +121,8 @@ public:
     void frame(bool tick_frame);
     // Back to one game, player 1's (the menu, a new game)
     void stop();
+    // Player 2's controller is read this frame (player 2's name entry): the frontends poll it
+    bool wants_pad2() const;
 
     // For the tests: who won (0, 1; -1 a draw) and each player's result
     int winner() const { return win; }
@@ -130,26 +147,45 @@ private:
     bool starting;
     // Requests made during a tick, done at the end of the frame
     bool split_race;
-    bool split_hiscore;
 
     // Start line: both on it, then the lights for both at once
     bool ready[2];
     bool go;
     bool waiting_shown[2];
     int waited[2];
-    // Time up (or the goal), and name entry over, per player
+    // Time up (or the goal), per player
     bool over[2];
-    bool done[2];
 
     bool results;
     Result res[2];
     int win;
     int hiscore_pos[2];
+    // Whose name entry is on screen (-1: not a 2 player game's)
+    int hs_turn;
+
+    // Each player's car as the other sees it: where it is and how it looks, after its last tick
+    struct Peer
+    {
+        bool racing;         // in the race, not in a road split
+        int8_t stage;
+        uint16_t route;      // OStats::route_info
+        uint32_t road_pos;
+        int16_t car_x;       // OInitEngine::car_x_pos
+        uint16_t speed;      // OInitEngine::car_increment >> 16
+        uint32_t addr;       // the car's sprite as drawn
+        uint16_t pal;
+        bool hflip;
+        uint8_t zoom;
+    } peer[2];
+    void capture_peer(int player);
+
+    bool sound2;
+    void start_sound2();
 
     void begin_split(bool race);
     void end_split();
     void finish_race();
-    void finish_hiscore();
+    void start_turn(int player);
     void capture(int player);
     void swap_input();
     void draw_choice(bool clear);

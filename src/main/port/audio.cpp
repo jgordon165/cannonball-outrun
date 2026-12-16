@@ -17,6 +17,7 @@
 #include "port/audio.hpp"
 #include "frontend/config.hpp"
 #include "engine/audio/osoundint.hpp"
+#include "engine/otwoplayer.hpp"
 
 Audio::Audio()
 {
@@ -82,12 +83,22 @@ void Audio::tick()
     const int16_t* pcm_buffer = osoundint.pcm->get_buffer();
     const int16_t* ym_buffer  = osoundint.ym->get_buffer();
 
+    // 2 player mode: player 2's engine and effects
+    SegaPCM* pcm2 = otwoplayer.second_pcm();
+    const int16_t* pcm2_buffer = NULL;
+    if (pcm2 && pcm2->buffer_size == osoundint.pcm->buffer_size)
+    {
+        pcm2->stream_update();
+        pcm2_buffer = pcm2->get_buffer();
+    }
+
     int samples = (int) osoundint.pcm->buffer_size;
     if (samples > mix_capacity) samples = mix_capacity;
 
     for (int i = 0; i < samples; i++)
     {
         int32_t mix = pcm_buffer[i] + ym_buffer[i];
+        if (pcm2_buffer) mix += pcm2_buffer[i];
         if (wav_data)
         {
             mix += wav_data[wav_pos];
