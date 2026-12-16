@@ -80,6 +80,14 @@ private:
     // Minicar Movement Enabled (set = enabled)
     uint8_t minicar_enable;
 
+    // The minicar as the game sets it (frame, zoom, colour, facing), kept apart from what Car Select draws in its
+    // place, and the x offset Car Select added (taken off before the minicar moves on)
+    uint32_t minicar_frame;
+    uint8_t minicar_zoom;
+    uint16_t minicar_pal;
+    uint8_t minicar_control;
+    int16_t minicar_adjust;
+
     void draw_horiz_end(oentry*);
     void draw_vert_bottom(oentry*);
     void draw_vert_top(oentry*);

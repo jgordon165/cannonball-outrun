@@ -12,6 +12,7 @@
     See license.txt for more details.
 ***************************************************************************/
 
+#include "engine/ocarselect.hpp"
 #include "engine/oferrari.hpp"
 #include "engine/omap.hpp"
 #include "engine/otiles.hpp"
@@ -25,6 +26,12 @@ const uint8_t SPRITE_FERRARI = 25;
 
 OMap::OMap(void)
 {
+    minicar_enable  = 0;
+    minicar_frame   = 0;
+    minicar_zoom    = 0;
+    minicar_pal     = 0;
+    minicar_control = 0;
+    minicar_adjust  = 0;
 }
 
 
@@ -202,6 +209,7 @@ void OMap::draw_course_map()
 
 void OMap::position_ferrari(uint8_t index)
 {
+    minicar_adjust = 0; // placed afresh
     oentry* segment = &osprites.jump_table[index];
     osprites.jump_table[SPRITE_FERRARI].x = segment->x - 8;
     osprites.jump_table[SPRITE_FERRARI].y = segment->y;
@@ -261,6 +269,14 @@ void OMap::load_sprites()
 
     // Minicar initalization moved here
     minicar_enable = 0;
+    {
+        const oentry& minicar = osprites.jump_table[SPRITE_FERRARI];
+        minicar_frame   = minicar.addr;
+        minicar_zoom    = minicar.zoom;
+        minicar_pal     = minicar.pal_src;
+        minicar_control = minicar.control;
+        minicar_adjust  = 0;
+    }
     osprites.jump_table[SPRITE_FERRARI].x = -0x80;
     osprites.jump_table[SPRITE_FERRARI].y = 0x78;
     map_state = MAP_INIT;
@@ -363,6 +379,14 @@ void OMap::draw_piece(oentry* sprite, uint32_t adr)
 // Source: 0x3696
 void OMap::move_mini_car(oentry* sprite)
 {
+    // The minicar as the game left it (Car Select may have drawn the chosen vehicle in its place)
+    sprite->x      -= minicar_adjust;
+    minicar_adjust  = 0;
+    sprite->addr    = minicar_frame;
+    sprite->zoom    = minicar_zoom;
+    sprite->pal_src = minicar_pal;
+    sprite->control = (sprite->control & ~OSprites::HFLIP) | (minicar_control & OSprites::HFLIP);
+
     // Move Mini Car
     if (!minicar_enable)
     {
@@ -383,6 +407,16 @@ void OMap::move_mini_car(oentry* sprite)
         else
             sprite->addr = outrun.adr.sprite_minicar_up;
     }
+    minicar_frame = sprite->addr;
+
+    // Car Select enhancement: the chosen vehicle, at the minicar's size and place, in its colour
+    if (ocarselect.custom())
+    {
+        minicar_adjust = ocarselect.map_car(sprite, minicar_frame, minicar_zoom);
+        sprite->x += minicar_adjust;
+    }
+    else
+        osprites.map_palette(sprite);
 
     osprites.do_spr_order_shadows(sprite);
 }
