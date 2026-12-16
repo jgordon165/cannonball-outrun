@@ -10,6 +10,7 @@
 ***************************************************************************/
 
 #include <iostream>
+#include <cstring>
 
 #include "video.hpp"
 #include "globals.hpp"
@@ -37,6 +38,11 @@ Video::Video(void)
 
     set_shadow_intensity(shadow::ORIGINAL);
     enabled      = false;
+    palette_bank = 0;
+    split        = false;
+    split_layout = SPLIT_SIDE;
+    composite    = NULL;
+    comp_w = comp_h = 0;
 }
 
 Video::~Video(void)
@@ -44,6 +50,7 @@ Video::~Video(void)
     delete sprite_layer;
     delete tile_layer;
     if (pixels) delete[] pixels;
+    delete[] composite;
     renderer->disable();
     delete renderer;
 }
@@ -161,6 +168,10 @@ void Video::prepare_frame()
     if (!renderer->start_frame())
         return;
 
+    // 2 player mode: the views were drawn as each game ticked (draw_view)
+    if (split)
+        return;
+
     if (!enabled)
     {
         // Fill with black pixels
@@ -168,8 +179,13 @@ void Video::prepare_frame()
             pixels[i] = 0;
     }
     else
+        draw_layers();
+}
+
+// OutRun Hardware Video Emulation: the current game's screen into pixels
+void Video::draw_layers()
+{
     {
-        // OutRun Hardware Video Emulation
         tile_layer->update_tile_values();
 
         (hwroad.*hwroad.render_background)(pixels);
@@ -185,7 +201,7 @@ void Video::prepare_frame()
 
 void Video::render_frame()
 {
-    renderer->draw_frame(pixels);
+    renderer->draw_frame(split ? composite : pixels);
     renderer->finalize_frame();
 }
 
@@ -401,5 +417,92 @@ void Video::refresh_palette(uint32_t palAddr)
     if ((a & 0x4000) != 0)
         b |= 1; // b bbbb
 
-    renderer->convert_palette(palAddr, r, g, b);
+    renderer->convert_palette(palAddr + palette_bank * PALETTE_BANK_STEP * 2, r, g, b);
+}
+
+// ------------------------------------------------------------------------------------------------
+// 2 player mode
+// ------------------------------------------------------------------------------------------------
+
+void Video::refresh_all_palette()
+{
+    for (uint32_t adr = 0; adr < S16_PALETTE_ENTRIES * 2; adr += 2)
+        refresh_palette(adr);
+}
+
+void Video::save(State& s) const
+{
+    s.enabled = enabled;
+    memcpy(s.palette, palette, sizeof(s.palette));
+    tile_layer->save(s.tiles);
+    sprite_layer->save(s.sprites);
+    hwroad.save(s.road);
+}
+
+void Video::load(const State& s)
+{
+    enabled = s.enabled;
+    memcpy(palette, s.palette, sizeof(palette));
+    tile_layer->load(s.tiles);
+    sprite_layer->load(s.sprites);
+    hwroad.load(s.road);
+}
+
+void Video::renderer_size(int width, int height)
+{
+    renderer->disable();
+    renderer->init(width, height, config.video.scale, config.video.mode, config.video.scanlines);
+}
+
+void Video::start_split(int layout)
+{
+    split_layout = layout == SPLIT_STACKED ? SPLIT_STACKED : SPLIT_SIDE;
+    // A view at the original resolution: hi-res screens are halved
+    const int view_w = config.video.hires ? config.s16_width >> 1 : config.s16_width;
+    const int view_h = S16_HEIGHT;
+    comp_w = split_layout == SPLIT_SIDE ? view_w * 2 : view_w;
+    comp_h = split_layout == SPLIT_SIDE ? view_h : view_h * 2;
+    delete[] composite;
+    composite = new uint16_t[comp_w * comp_h];
+    memset(composite, 0, sizeof(uint16_t) * comp_w * comp_h);
+    split = true;
+    renderer_size(comp_w, comp_h);
+}
+
+void Video::end_split()
+{
+    if (!split) return;
+    split = false;
+    palette_bank = 0;
+    renderer_size(config.s16_width, config.s16_height);
+}
+
+void Video::draw_view(int view)
+{
+    if (!split) return;
+
+    if (!enabled)
+    {
+        for (int i = 0; i < config.s16_width * config.s16_height; i++)
+            pixels[i] = 0;
+    }
+    else
+        draw_layers();
+
+    const bool halve  = config.video.hires != 0;
+    const int  view_w = halve ? config.s16_width >> 1 : config.s16_width;
+    const int  view_h = S16_HEIGHT;
+    const int  x0     = (view && split_layout == SPLIT_SIDE) ? view_w : 0;
+    const int  y0     = (view && split_layout == SPLIT_STACKED) ? view_h : 0;
+    const uint16_t bank = view ? PALETTE_BANK_STEP : 0;
+
+    for (int y = 0; y < view_h; y++)
+    {
+        const uint16_t* src = pixels + (halve ? (y << 1) * config.s16_width : y * config.s16_width);
+        uint16_t* dst = composite + (y0 + y) * comp_w + x0;
+        if (halve)
+            for (int x = 0; x < view_w; x++) dst[x] = src[x << 1] + bank;
+        else
+            for (int x = 0; x < view_w; x++) dst[x] = src[x] + bank;
+    }
 }

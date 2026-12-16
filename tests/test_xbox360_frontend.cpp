@@ -68,6 +68,15 @@ static void pad_tests()
     CHECK(l == 0 && r == 0);
     x360::rumble_speeds(1.f, l, r);
     CHECK(l == 65535 && r > 0);
+
+    // The picture's shape keeps the arcade's pixel shape: 320x224 on 4:3, whatever is added or doubled
+    auto near = [](float a, float b) { return a > b - 0.001f && a < b + 0.001f; };
+    CHECK(near(x360::screen_aspect(320, 224), 4.0f / 3.0f));
+    CHECK(near(x360::screen_aspect(640, 448), 4.0f / 3.0f));      // hi-res
+    CHECK(near(x360::screen_aspect(398, 224), 4.0f / 3.0f * 398.0f / 320.0f)); // widescreen
+    CHECK(near(x360::screen_aspect(640, 224), 8.0f / 3.0f));      // 2 players side by side
+    CHECK(near(x360::screen_aspect(320, 448), 2.0f / 3.0f));      // 2 players stacked
+    CHECK(near(x360::screen_aspect(796, 224), 4.0f / 3.0f * 796.0f / 320.0f));
 }
 
 static void audio_tests()

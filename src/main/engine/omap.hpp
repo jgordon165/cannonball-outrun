@@ -32,6 +32,19 @@ public:
     void draw_course_map();
     void position_ferrari(uint8_t index);
 
+    // 2 player mode: player 2's car on the map too, following player 2's route (set before the map starts)
+    struct Route
+    {
+        uint16_t routes[8];  // OStats::routes
+        int8_t cur_stage;    // OStats::cur_stage
+        uint32_t road_pos;   // ORoad::road_pos
+        bool split_road;     // OInitEngine::rd_split_state set (in the road split at the end of a stage)
+    };
+    void set_rival(const Route& route);
+    void clear_rival();
+    // The sprite (jump table entry) player 2's car is drawn with: the one after the map's pieces
+    static const uint8_t SPRITE_RIVAL = 0x3D;
+
 private:
     // Total sprite pieces that comprise course map. 3c
     const static uint8_t MAP_PIECES = 0x3C;
@@ -97,6 +110,29 @@ private:
     void init_map_delay();
     void map_display();
     void move_mini_car(oentry*);  ;
+
+    // Player 2's car: its progress along its route, as the minicar's above, and its look
+    bool rival;
+    Route rival_route;
+    enum { R_INIT, R_ROUTE, R_FINAL, R_DONE, R_FINISHED };
+    struct Runner
+    {
+        uint8_t state;
+        uint8_t route;
+        int16_t pos, pos_final;
+        int16_t stage1, stage2;
+        uint8_t enable;
+        uint32_t frame;
+        uint8_t zoom;
+        uint16_t pal;
+        uint8_t control;
+        int16_t adjust;
+    } runner;
+    bool rival_running() const { return rival && runner.state != R_FINISHED; }
+    void rival_tick();
+    void rival_final();
+    void rival_end();
+    void move_rival(oentry*);
 };
 
 extern OMap omap;

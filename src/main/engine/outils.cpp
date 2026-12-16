@@ -34,6 +34,16 @@ void outils::reset_random_seed()
     rnd_seed = 0;
 }
 
+uint32_t outils::get_random_seed()
+{
+    return rnd_seed;
+}
+
+void outils::set_random_seed(uint32_t seed)
+{
+    rnd_seed = seed;
+}
+
 uint32_t outils::random()
 {
 	// New seed value

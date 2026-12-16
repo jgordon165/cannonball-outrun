@@ -502,3 +502,28 @@ void hwtiles::set_pixel_x4(uint16_t *buf, uint32_t data)
 {
     buf[0] = buf[1] = buf[0  + config.s16_width] = buf[1 + config.s16_width] = data;
 }
+
+// ------------------------------------------------------------------------------------------------
+// 2 player mode: the state of a game in progress
+// ------------------------------------------------------------------------------------------------
+void hwtiles::save(State& s) const
+{
+    memcpy(s.text_ram, text_ram, sizeof(s.text_ram));
+    memcpy(s.tile_ram, tile_ram, sizeof(s.tile_ram));
+    s.x_clamp = x_clamp;
+    memcpy(s.page, page, sizeof(s.page));
+    memcpy(s.scroll_x, scroll_x, sizeof(s.scroll_x));
+    memcpy(s.scroll_y, scroll_y, sizeof(s.scroll_y));
+    memcpy(s.tile_banks, tile_banks, sizeof(s.tile_banks));
+}
+
+void hwtiles::load(const State& s)
+{
+    memcpy(text_ram, s.text_ram, sizeof(s.text_ram));
+    memcpy(tile_ram, s.tile_ram, sizeof(s.tile_ram));
+    x_clamp = s.x_clamp;
+    memcpy(page, s.page, sizeof(s.page));
+    memcpy(scroll_x, s.scroll_x, sizeof(s.scroll_x));
+    memcpy(scroll_y, s.scroll_y, sizeof(s.scroll_y));
+    memcpy(tile_banks, s.tile_banks, sizeof(s.tile_banks));
+}

@@ -219,6 +219,10 @@ public:
 	void vint();
     void init_best_outrunners();
     void select_course(const bool jap, const bool prototype);
+    // Count down the screen's timer (time_counter): true when it runs out
+    bool decrement_timers();
+    // End of the Best OutRunners screen: back to the attract mode
+    void leave_best2();
 
 private:
 
@@ -235,7 +239,6 @@ private:
 	void init_jump_table();
 	void main_switch();
     void controls();
-    bool decrement_timers();
     void init_motor_calibration();
     void init_attract();
     void tick_attract();

@@ -39,7 +39,29 @@ public:
     void setup_road_best();
     void display_scores();
 
+    // --------------------------------------------------------------------------------------------
+    // 2 player mode: both players' scores go into the table before the name entry, then each player's
+    // game enters the initials of its own entry
+    // --------------------------------------------------------------------------------------------
+
+    // The table entry for the game just played (ostats: score, total time if completed, the route's map tiles),
+    // initials blank
+    score_entry make_entry() const;
+    // Put an entry into the table where its score belongs (above the first lower score), the rest moved down.
+    // Returns its position, or -1 if it is not a high score.
+    int insert_entry(const score_entry& entry);
+    // The next name entry (init() clears it) uses this position, already in the table (-1: no entry): no
+    // search, no insert
+    void preset_entry(int pos);
+    // Leave saving the table to the caller (the 2 player mode merges both players' initials first)
+    bool defer_save;
+    // The position being entered (-1 for none), and whether name entry has finished
+    int entry_pos() const { return score_pos; }
+    bool entry_done() const { return (state & 3) == STATE_DONE; }
+
 private:
+    int8_t preset_pos;
+    bool preset;
     const static uint16_t TILE_PROPS = 0x8030;
 
     // +C : Best OutRunners State

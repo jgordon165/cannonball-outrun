@@ -155,6 +155,8 @@
     
     <!-- Use the N'th joystick on the system. -->
     <pad_id>0</pad_id>
+    <!-- 2 Player Mode: player 2's controller (-1 = the one after pad_id) -->
+    <pad_id2>-1</pad_id2>
     
     <!-- Use simple rumble effect if supported on controller (not to be confused with force feedback) 
          This is a value between 0 and 1.0 [0 = off, 1 = full]
@@ -328,6 +330,14 @@
     <player_car_colour>0</player_car_colour>
     <!-- 1 = mirror the vehicles' turning frames, if they turn the wrong way -->
     <car_select_mirror>0</car_select_mirror>
+
+    <!-- Enhancement: 2 Player Mode (Arcade mode). The attract screens offer 1 PLAYER or
+         2 PLAYERS (left/right to choose, Start; player 2's Start picks 2 players). Two
+         races at once, split screen, player 2 on the second controller: whoever gets
+         furthest before their time runs out wins. 0 = Off, 1 = On -->
+    <two_player>0</two_player>
+    <!-- 2 Player Mode screens: 0 = side by side, 1 = one above the other -->
+    <split_layout>0</split_layout>
     
     <!-- Display debug info that's useful for LayOut track editing -->
     <layout_debug>0</layout_debug>

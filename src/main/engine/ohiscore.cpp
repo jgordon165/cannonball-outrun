@@ -17,6 +17,9 @@ OHiScore ohiscore;
 
 OHiScore::OHiScore(void)
 {
+    defer_save = false;
+    preset     = false;
+    preset_pos = -1;
 }
 
 OHiScore::~OHiScore(void)
@@ -40,6 +43,8 @@ void OHiScore::init()
     flash             = 0;
     score_display_pos = 0;
     dest_total        = 0;
+    preset            = false;
+    preset_pos        = -1;
 }
 
 // Setup palette for Best Outrunners High Score Entry
@@ -100,6 +105,20 @@ void OHiScore::tick()
     {
         // Detect Score Position, Insert Score, Init Table
         case STATE_GETPOS:   
+            // 2 player mode: the entry is in the table already
+            if (preset)
+            {
+                score_pos = preset_pos;
+                if (score_pos != -1)
+                {
+                    osoundint.queue_sound(sound::PCM_WAVE);
+                    osoundint.queue_sound(sound::MUSIC_LASTWAVE);
+                }
+                else
+                    ostats.time_counter = 5;
+            }
+            else
+            {
             get_score_pos();
 
             // New High Score
@@ -113,6 +132,7 @@ void OHiScore::tick()
             else
             {
                 ostats.time_counter = 5;
+            }
             }
             set_display_pos();
             acc_prev = -1;
@@ -169,29 +189,48 @@ void OHiScore::insert_score()
         scores[i] = scores[i-1];
     }
 
-    scores[score_pos].score    = ostats.score;
-    scores[score_pos].initial1 = 0x20;
-    scores[score_pos].initial2 = 0x20;
-    scores[score_pos].initial3 = 0x20;
+    scores[score_pos] = make_entry();
+}
+
+score_entry OHiScore::make_entry() const
+{
+    score_entry e;
+    e.score    = ostats.score;
+    e.initial1 = 0x20;
+    e.initial2 = 0x20;
+    e.initial3 = 0x20;
 
     // Calculate total time if game completed. Store result in $20
+    e.time = 0;
     if (ostats.game_completed)
     {
         const uint8_t entries = outrun.cannonball_mode == Outrun::MODE_ORIGINAL ? 5 : 15;
-
-        scores[score_pos].time = 0;
-
         for (int i = 0; i < entries; i++)
-            scores[score_pos].time += ostats.stage_counters[i];
-    }
-    else
-    {
-        scores[score_pos].time = 0;
-        ostats.game_completed = false;
+            e.time += ostats.stage_counters[i];
     }
 
     // Setup Appropriate Minimap Tiles
-    scores[score_pos].maptiles = roms.rom0.read32(ohud.setup_mini_map());
+    e.maptiles = roms.rom0.read32(ohud.setup_mini_map());
+    return e;
+}
+
+int OHiScore::insert_entry(const score_entry& entry)
+{
+    int pos = -1;
+    for (int i = 0; i < NO_SCORES; i++)
+        if (entry.score > scores[i].score) { pos = i; break; }
+    if (pos < 0) return -1;
+
+    for (int i = NO_SCORES - 1; i > pos; i--)
+        scores[i] = scores[i-1];
+    scores[pos] = entry;
+    return pos;
+}
+
+void OHiScore::preset_entry(int pos)
+{
+    preset     = true;
+    preset_pos = (int8_t) pos;
 }
 
 // Set Table Position To Display Score From. Store Result in $26
@@ -241,7 +280,7 @@ void OHiScore::check_name_entry()
         do_input(score_adr);
         
         // Save new score info
-        if (state == STATE_DONE)
+        if (state == STATE_DONE && !defer_save)
             config.save_scores(outrun.cannonball_mode == Outrun::MODE_ORIGINAL);
     }
 }

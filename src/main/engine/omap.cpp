@@ -12,6 +12,8 @@
     See license.txt for more details.
 ***************************************************************************/
 
+#include <cstring>
+#include "engine/otwoplayer.hpp"
 #include "engine/ocarselect.hpp"
 #include "engine/oferrari.hpp"
 #include "engine/omap.hpp"
@@ -32,6 +34,9 @@ OMap::OMap(void)
     minicar_pal     = 0;
     minicar_control = 0;
     minicar_adjust  = 0;
+    rival           = false;
+    memset(&rival_route, 0, sizeof(rival_route));
+    memset(&runner, 0, sizeof(runner));
 }
 
 
@@ -134,9 +139,10 @@ void OMap::tick()
             end_route();
             break;
         
-        // Init Delay Counter For Map Display
+        // Init Delay Counter For Map Display (2 player mode: once player 2's car has arrived too)
         case MAP_INIT_DELAY:
-            init_map_delay();
+            if (!rival_running())
+                init_map_delay();
             break;
 
         // Display Map
@@ -150,6 +156,9 @@ void OMap::tick()
             return;
     }
 
+    if (rival)
+        rival_tick();
+
     draw_course_map();
 }
 
@@ -162,6 +171,8 @@ void OMap::blit()
         if (sprite->control & OSprites::ENABLE)
             osprites.do_spr_order_shadows(sprite);
     }
+    if (rival)
+        osprites.do_spr_order_shadows(&osprites.jump_table[SPRITE_RIVAL]);
 }
 
 void OMap::draw_course_map()
@@ -197,6 +208,10 @@ void OMap::draw_course_map()
 
     // Draw Mini Car
     move_mini_car   (sprite++);
+
+    // 2 player mode: player 2's car
+    if (rival)
+        move_rival(&osprites.jump_table[SPRITE_RIVAL]);
 
     // Draw Backdrop Map Pieces
     for (uint8_t i = 26; i <= MAP_PIECES; i++)
@@ -280,6 +295,21 @@ void OMap::load_sprites()
     osprites.jump_table[SPRITE_FERRARI].x = -0x80;
     osprites.jump_table[SPRITE_FERRARI].y = 0x78;
     map_state = MAP_INIT;
+
+    // 2 player mode: player 2's car starts where the minicar does, as it does
+    if (rival)
+    {
+        oentry& r = osprites.jump_table[SPRITE_RIVAL];
+        r = osprites.jump_table[SPRITE_FERRARI];
+        r.id         = SPRITE_RIVAL + 1;
+        r.jump_index = SPRITE_RIVAL; // the sprite order lists entries by this: its own
+        memset(&runner, 0, sizeof(runner));
+        runner.state   = R_INIT;
+        runner.frame   = minicar_frame;
+        runner.zoom    = minicar_zoom;
+        runner.pal     = minicar_pal;
+        runner.control = minicar_control;
+    }
 }
 
 // Source: 0x355A
@@ -307,7 +337,8 @@ void OMap::end_route()
         map_pos = map_pos_final;
         minicar_enable = 1;
         map_state = MAP_INIT_DELAY;
-        init_map_delay();
+        if (!rival_running()) // 2 player mode: wait for player 2's car
+            init_map_delay();
     }
 }
 
@@ -359,13 +390,20 @@ void OMap::draw_horiz_end(oentry* sprite)
 // Source: 0x3746
 void OMap::draw_piece(oentry* sprite, uint32_t adr)
 {
-    // Update palette of background piece, to highlight route as minicar passes over it
+    // Update palette of background piece, to highlight route as minicar passes over it (and player 2's car, in
+    // the 2 player mode: the further of the two on the same piece)
+    int16_t pos = -1;
     if (map_route == sprite->id)
+        pos = map_pos;
+    if (rival && runner.route == sprite->id && runner.pos > pos)
+        pos = runner.pos;
+
+    if (pos >= 0)
     {
         sprite->priority = 0x102;
         sprite->road_priority = 0x102;
 
-        adr += (map_pos << 3);
+        adr += (pos << 3);
 
         sprite->addr    = roms.rom0p->read32(adr);
         sprite->pal_src = roms.rom0p->read8(4 + adr);
@@ -415,8 +453,145 @@ void OMap::move_mini_car(oentry* sprite)
         minicar_adjust = ocarselect.map_car(sprite, minicar_frame, minicar_zoom);
         sprite->x += minicar_adjust;
     }
+    // 2 player mode: player 1's Ferrari in its colour
+    else if (rival)
+    {
+        minicar_adjust = otwoplayer.map_look(0, sprite, minicar_frame, minicar_zoom);
+        sprite->x += minicar_adjust;
+    }
     else
         osprites.map_palette(sprite);
+
+    osprites.do_spr_order_shadows(sprite);
+}
+// ------------------------------------------------------------------------------------------------
+// 2 player mode: player 2's car on the map. Its progress follows the minicar's code above (MAP_INIT to
+// MAP_ROUTE_DONE), from player 2's route and position.
+// ------------------------------------------------------------------------------------------------
+
+void OMap::set_rival(const Route& route)
+{
+    rival       = true;
+    rival_route = route;
+    memset(&runner, 0, sizeof(runner));
+}
+
+void OMap::clear_rival()
+{
+    rival = false;
+}
+
+void OMap::rival_tick()
+{
+    Runner& r = runner;
+    const Route& rt = rival_route;
+
+    switch (r.state)
+    {
+        case R_INIT:
+            r.route  = roms.rom0.read8(MAP_ROUTE_LOOKUP + rt.routes[1]);
+            r.pos    = 0;
+            r.stage1 = 0;
+            r.stage2 = rt.cur_stage;
+            if (r.stage2 > 0)
+                r.state = R_ROUTE;
+            else
+            {
+                r.state = R_FINAL;
+                rival_final();
+                break;
+            }
+            // fall through
+
+        case R_ROUTE:
+            if (++r.pos > 0x1B)
+            {
+                r.pos = 0;
+                r.stage1++;
+                if (--r.stage2 <= 0)
+                {
+                    const uint16_t route_info = r.stage1 + 1 < 8 ? rt.routes[1 + r.stage1] : 0;
+                    if (route_info)
+                        r.route = roms.rom0.read8(MAP_ROUTE_LOOKUP + route_info);
+                    else
+                        r.route = roms.rom0.read8(MAP_ROUTE_LOOKUP + rt.routes[r.stage1 < 8 ? r.stage1 : 7] + 0x10);
+                    r.state = R_FINAL;
+                    rival_final();
+                }
+                else
+                    r.route = roms.rom0.read8(MAP_ROUTE_LOOKUP + rt.routes[r.stage1 + 1 < 8 ? 1 + r.stage1 : 7]);
+            }
+            break;
+
+        case R_FINAL:
+            rival_final();
+            break;
+
+        case R_DONE:
+            rival_end();
+            break;
+
+        case R_FINISHED:
+            break;
+    }
+}
+
+void OMap::rival_final()
+{
+    int16_t pos = rival_route.road_pos >> 16;
+    if (rival_route.split_road)
+        pos += 0x79C;
+    runner.pos_final = (pos * 0x1B) / 0x94D;
+    runner.state = R_DONE;
+    rival_end();
+}
+
+void OMap::rival_end()
+{
+    runner.pos++;
+    if (runner.pos_final < runner.pos)
+    {
+        runner.pos    = runner.pos_final;
+        runner.enable = 1;
+        runner.route  = 0; // the route stays lit as it is
+        runner.state  = R_FINISHED;
+    }
+}
+
+void OMap::move_rival(oentry* sprite)
+{
+    Runner& r = runner;
+
+    // As the game left it, before its look was applied
+    sprite->x      -= r.adjust;
+    r.adjust        = 0;
+    sprite->addr    = r.frame;
+    sprite->zoom    = r.zoom;
+    sprite->pal_src = r.pal;
+    sprite->control = (sprite->control & ~OSprites::HFLIP) | (r.control & OSprites::HFLIP);
+
+    if (!r.enable)
+    {
+        const uint32_t movement_table = (r.route & 1) ? MAP_MOVEMENT_RIGHT : MAP_MOVEMENT_LEFT;
+        int16_t pos = (r.stage1 < 4) ? r.pos : r.pos >> 1;
+        pos <<= 1;
+
+        sprite->x += roms.rom0.read16(movement_table + pos);
+        const int16_t y_change = roms.rom0.read16(movement_table + pos + 0x40);
+        sprite->y -= y_change;
+
+        if (y_change == 0)
+            sprite->addr = outrun.adr.sprite_minicar_right;
+        else if (y_change < 0)
+            sprite->addr = outrun.adr.sprite_minicar_down;
+        else
+            sprite->addr = outrun.adr.sprite_minicar_up;
+    }
+    r.frame = sprite->addr;
+
+    // Player 2's car and colour
+    r.adjust = otwoplayer.map_look(1, sprite, r.frame, r.zoom);
+    sprite->x += r.adjust;
 
     osprites.do_spr_order_shadows(sprite);
 }

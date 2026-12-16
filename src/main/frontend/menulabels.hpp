@@ -91,6 +91,8 @@ const static char* ENTRY_SUB_HANDLING = "CAR SETUP";
 const static char* ENTRY_ATTRACT = "NEW ATTRACT ";
 const static char* ENTRY_PROTOTYPE = "PROTOTYPE STAGE 1 ";
 const static char* ENTRY_CARSELECT = "CAR SELECT ";
+const static char* ENTRY_TWOPLAYER = "2 PLAYER MODE ";
+const static char* ENTRY_SPLIT = "2 PLAYER SCREENS ";
 const static char* ENTRY_OBJECTS = "OBJECTS ";
 
 // Game Engine: Car Setup Sub-Menu

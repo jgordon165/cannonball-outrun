@@ -16,6 +16,18 @@ public:
     void write_road_control(const uint8_t);
     void (HWRoad::*render_background)(uint16_t*);
     void (HWRoad::*render_foreground)(uint16_t*);
+
+    // What a game in progress holds here (road RAM and registers), for the 2 player mode
+    struct State
+    {
+        uint8_t road_control;
+        uint16_t color_offset1, color_offset2, color_offset3;
+        int32_t x_offset;
+        uint16_t ram[0x1000 / 2];
+        uint16_t ramBuff[0x1000 / 2];
+    };
+    void save(State& s) const;
+    void load(const State& s);
   
 private:
     uint8_t road_control;

@@ -100,9 +100,9 @@ AudioOut g_audio_out;
 const uint32_t *g_screen = nullptr;
 int g_screen_width = 0, g_screen_height = 0;
 
-bool read_pad(x360::Pad &pad) {
+bool read_pad(uint32_t user, x360::Pad &pad) {
     INPUT_STATE state{};
-    if (XamInputGetState(0, 0, &state) != ERROR_SUCCESS) return false;
+    if (XamInputGetState(user, 0, &state) != ERROR_SUCCESS) return false;
     pad.buttons = state.gamepad.buttons;
     pad.left_trigger = state.gamepad.left_trigger;
     pad.right_trigger = state.gamepad.right_trigger;
@@ -113,17 +113,18 @@ bool read_pad(x360::Pad &pad) {
     return true;
 }
 
-void rumble(float strength) {
+// pad: the controller (Input's pad_id: 0 player 1, 1 player 2)
+void rumble(int pad, float strength) {
     INPUT_VIBRATION vibration{};
     x360::rumble_speeds(strength, vibration.left_motor_speed, vibration.right_motor_speed);
-    XamInputSetState(0, 0, &vibration);
+    XamInputSetState(uint32_t(pad), 0, &vibration);
 }
 
-// The picture's shape as seen: the arcade's 320x224 fills a 4:3 monitor, so its pixels are wider than tall; the
-// widescreen mode adds columns at the same pixel shape.
-float screen_aspect(int width) {
-    const int base = config.video.hires ? 640 : 320;
-    return (4.0f / 3.0f) * float(width) / float(base);
+// The picture's shape as seen: the arcade's 320x224 fills a 4:3 monitor, so its pixels are wider than tall
+// (x360::screen_aspect): the widescreen mode adds columns, hi-res doubles both, the 2 player mode puts two
+// screens side by side or one above the other, all at the same pixel shape.
+float screen_aspect(int width, int height) {
+    return x360::screen_aspect(width, height);
 }
 
 std::string read_dashboard() {
@@ -142,7 +143,7 @@ std::string read_dashboard() {
 void show_error(const char *title, const char *detail) {
     for (;;) {
         x360::Pad pad;
-        const bool connected = read_pad(pad);
+        const bool connected = read_pad(0, pad);
         if (!x360_video_begin()) return;
         x360_video_text(120, 260, 3, 0xFFFFFFFF, title);
         x360_video_text(120, 340, 2, 0xFFCCCCCC, detail);
@@ -192,6 +193,8 @@ int main() {
 
     input.rumble_hook = rumble;
     input.rumble_supported = 1;
+    input2.rumble_hook = rumble;
+    input2.rumble_supported = 1;
 
     if (!port::boot("config.xml")) {
         show_error("OutRun ROMs not found",
@@ -215,7 +218,7 @@ int main() {
     for (;;) {
         // The Guide or another system screen: hold the engine (XAM keeps Back from the title meanwhile).
         const bool ui_open = xsdk_system_ui_open();
-        if (ui_open && !was_ui_open) rumble(0.f);
+        if (ui_open && !was_ui_open) { rumble(0, 0.f); rumble(1, 0.f); }
         if (!ui_open && was_ui_open) g_audio_queue.clear();
         was_ui_open = ui_open;
 
@@ -223,12 +226,17 @@ int main() {
         const bool run_frame = !ui_open && (port::frames_per_second() >= 60 || (vblank & 1) == 0);
         vblank++;
         if (run_frame) {
-            x360::Pad pad;
-            const bool connected = read_pad(pad);
             bool buttons[Input::PAD_BUTTONS];
             int16_t axes[Input::PAD_AXES];
+            x360::Pad pad;
+            const bool connected = read_pad(0, pad);
             x360::map_pad(pad, buttons, axes);
             input.set_pad(connected, buttons, axes);
+            // Player 2 (2 player mode): the second controller
+            x360::Pad pad2;
+            const bool connected2 = read_pad(1, pad2);
+            x360::map_pad(pad2, buttons, axes);
+            input2.set_pad(connected2, buttons, axes);
             if (!port::frame()) break; // the menu's QUIT
             fps_frames++;
         }
@@ -236,7 +244,7 @@ int main() {
         if (!x360_video_begin()) break;
         if (g_screen)
             x360_video_screen(g_screen, uint32_t(g_screen_width), uint32_t(g_screen_height), uint32_t(g_screen_width),
-                              screen_aspect(g_screen_width), config.video.filtering != 0,
+                              screen_aspect(g_screen_width, g_screen_height), config.video.filtering != 0,
                               config.video.mode == video_settings_t::MODE_STRETCH);
         if (config.video.fps_count) {
             const auto now = clock::now();
@@ -254,7 +262,8 @@ int main() {
         x360_video_end(0xFF000000);
     }
 
-    rumble(0.f);
+    rumble(0, 0.f);
+    rumble(1, 0.f);
     port::shutdown();
     g_audio_out.close();
     x360_video_close();

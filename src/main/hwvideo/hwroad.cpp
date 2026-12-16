@@ -645,3 +645,28 @@ void HWRoad::render_foreground_hires(uint16_t* pixels)
     } // end for
 }
 
+
+// ------------------------------------------------------------------------------------------------
+// 2 player mode: the state of a game in progress
+// ------------------------------------------------------------------------------------------------
+void HWRoad::save(State& s) const
+{
+    s.road_control  = road_control;
+    s.color_offset1 = color_offset1;
+    s.color_offset2 = color_offset2;
+    s.color_offset3 = color_offset3;
+    s.x_offset      = x_offset;
+    memcpy(s.ram, ram, sizeof(s.ram));
+    memcpy(s.ramBuff, ramBuff, sizeof(s.ramBuff));
+}
+
+void HWRoad::load(const State& s)
+{
+    road_control  = s.road_control;
+    color_offset1 = s.color_offset1;
+    color_offset2 = s.color_offset2;
+    color_offset3 = s.color_offset3;
+    x_offset      = s.x_offset;
+    memcpy(ram, s.ram, sizeof(s.ram));
+    memcpy(ramBuff, s.ramBuff, sizeof(s.ramBuff));
+}

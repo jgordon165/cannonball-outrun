@@ -28,6 +28,7 @@
 #include "engine/oinputs.hpp"
 #include "engine/ooutputs.hpp"
 #include "engine/omusic.hpp"
+#include "engine/otwoplayer.hpp"
 
 // Direct X Haptic Support.
 // Fine to include on non-windows builds as dummy functions used.
@@ -58,6 +59,7 @@ static void quit_func(int code)
 {
     audio.stop_audio();
     input.close_joy();
+    input2.close_joy();
     forcefeedback::close();
     delete menu;
     SDL_Quit();
@@ -85,40 +87,43 @@ static void process_events(void)
                 input.handle_key_up(&event.key.keysym);
                 break;
 
+            // Controllers: player 2's to input2 (2 player mode), the rest to player 1
             case SDL_JOYAXISMOTION:
-                input.handle_joy_axis(&event.jaxis);
+                (input2.owns(event.jaxis.which) ? input2 : input).handle_joy_axis(&event.jaxis);
                 break;
 
             case SDL_JOYBUTTONDOWN:
-                input.handle_joy_down(&event.jbutton);
+                (input2.owns(event.jbutton.which) ? input2 : input).handle_joy_down(&event.jbutton);
                 break;
 
             case SDL_JOYBUTTONUP:
-                input.handle_joy_up(&event.jbutton);
+                (input2.owns(event.jbutton.which) ? input2 : input).handle_joy_up(&event.jbutton);
                 break;
 
             case SDL_CONTROLLERAXISMOTION:
-                input.handle_controller_axis(&event.caxis);
+                (input2.owns(event.caxis.which) ? input2 : input).handle_controller_axis(&event.caxis);
                 break;
 
             case SDL_CONTROLLERBUTTONDOWN:
-                input.handle_controller_down(&event.cbutton);
+                (input2.owns(event.cbutton.which) ? input2 : input).handle_controller_down(&event.cbutton);
                 break;
 
             case SDL_CONTROLLERBUTTONUP:
-                input.handle_controller_up(&event.cbutton);
+                (input2.owns(event.cbutton.which) ? input2 : input).handle_controller_up(&event.cbutton);
                 break;
 
             case SDL_JOYHATMOTION:
-                input.handle_joy_hat(&event.jhat);
+                (input2.owns(event.jhat.which) ? input2 : input).handle_joy_hat(&event.jhat);
                 break;
 
             case SDL_JOYDEVICEADDED:
                 input.open_joy();
+                input2.open_joy();
                 break;
 
             case SDL_JOYDEVICEREMOVED:
                 input.close_joy();
+                input2.close_joy();
                 break;
 
             case SDL_QUIT:
@@ -160,9 +165,8 @@ static void tick()
 
             if (!pause_engine || input.has_pressed(Input::STEP))
             {
-                outrun.tick(tick_frame);
-                if (tick_frame) input.frame_done();
-                osoundint.tick();
+                // The game: outrun.tick(), the controls' frame done, the sound (2 player mode: both games)
+                otwoplayer.frame(tick_frame);
             }
             else
             {                
@@ -192,6 +196,7 @@ static void tick()
             break;
 
         case STATE_INIT_MENU:
+            otwoplayer.stop(); // one game again
             oinputs.init();
             outrun.outputs->init();
             menu->init();
@@ -334,6 +339,10 @@ int main(int argc, char* argv[])
     input.init(config.controls.pad_id,
                config.controls.keyconfig, config.controls.padconfig, 
                config.controls.analog,    config.controls.axis, config.controls.invert, config.controls.asettings);
+    // Player 2 (2 player mode): the next controller (or controls.pad_id2), the same layout, no keyboard
+    input2.init(config.controls.pad_id2 >= 0 ? config.controls.pad_id2 : config.controls.pad_id + 1,
+                config.controls.keyconfig, config.controls.padconfig,
+                config.controls.analog,    config.controls.axis, config.controls.invert, config.controls.asettings);
 
     if (config.controls.haptic) 
         config.controls.haptic = forcefeedback::init(config.controls.max_force, config.controls.min_force, config.controls.force_duration);

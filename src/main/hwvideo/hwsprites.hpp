@@ -19,6 +19,16 @@ public:
     // Draws one sprite entry (7 words, as OSprites builds them) alone at every priority, leaving sprite RAM as it was
     void render_single(const uint16_t entry[7]);
 
+    // What a game in progress holds here (sprite RAM and clipping), for the 2 player mode
+    struct State
+    {
+        uint16_t x1, x2;
+        uint16_t ram[128 * 8];
+        uint16_t ramBuff[128 * 8];
+    };
+    void save(State& s) const;
+    void load(const State& s);
+
 private:
     // Clip values.
     uint16_t x1, x2;

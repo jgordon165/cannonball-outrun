@@ -75,3 +75,8 @@ add_test(NAME carselect_fit COMMAND test_carselect_fit)
 add_executable(test_carselect_crash test_carselect_crash.cpp)
 target_link_libraries(test_carselect_crash PRIVATE cannonball_null)
 add_test(NAME carselect_crash COMMAND test_carselect_crash)
+
+# The 2 player mode: each player's game kept apart, the split picture, the score table, the winner, the 1P/2P choice
+add_executable(test_twoplayer test_twoplayer.cpp)
+target_link_libraries(test_twoplayer PRIVATE cannonball_null)
+add_test(NAME twoplayer COMMAND test_twoplayer)

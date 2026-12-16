@@ -29,6 +29,20 @@ public:
     void render_text_layer(uint16_t*, uint8_t);
     void render_all_tiles(uint16_t*);
 
+    // What a game in progress holds here (the 2 player mode runs two games: hwvideo state per player)
+    struct State
+    {
+        uint8_t text_ram[0x1000];
+        uint8_t tile_ram[0x10000];
+        int16_t x_clamp;
+        uint16_t page[4];
+        uint16_t scroll_x[4];
+        uint16_t scroll_y[4];
+        uint8_t tile_banks[2];
+    };
+    void save(State& s) const;
+    void load(const State& s);
+
 private:
     int16_t x_clamp;
     

@@ -15,6 +15,7 @@
 #include "port/input.hpp"
 
 Input input;
+Input input2;
 
 Input::Input(void)
 {
@@ -277,5 +278,5 @@ void Input::handle_joy(const uint8_t button, const bool is_pressed)
 void Input::set_rumble(bool enable, float strength)
 {
     if (!rumble_hook || !rumble_supported) return;
-    rumble_hook(enable ? strength : 0.0f);
+    rumble_hook(pad_id, enable ? strength : 0.0f);
 }
