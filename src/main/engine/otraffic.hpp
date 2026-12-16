@@ -67,6 +67,8 @@ public:
     // z * (speed difference) / 2048 a tick while the road moves CAR_BASE_INC * speed, so depth falls by e for
     // every CAR_BASE_INC * 2048 of road
     static int32_t rival_depth(int64_t distance);
+    // How far behind the other car is still shown alongside (a car's length or so: road_pos units)
+    static const int32_t RIVAL_ALONGSIDE = 0x12F * 2048 / 4;
 
 private:
 	// -------------------------------------------------------------------------

@@ -182,6 +182,12 @@ private:
     bool sound2;
     void start_sound2();
 
+    // config.tick_fps before the split (the split runs at 30), 0 for none
+    int saved_tick_fps;
+    // Player 2's start: on the right-hand road (when the road's width isn't known yet, this far right)
+    static const int16_t START_OFFSET = 0xB0;
+    static bool on_road();
+
     void begin_split(bool race);
     void end_split();
     void finish_race();

@@ -129,7 +129,7 @@ private:
         bool measured;
         int16_t centre;
     };
-    static const int FERRARI_FRAMES = 32;
+    static const int FERRARI_FRAMES = 96; // every turn, incline and wheel frame, both ways round
     FerrariFrame ferrari_frames[FERRARI_FRAMES];
     int ferrari_count;
 

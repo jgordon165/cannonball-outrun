@@ -416,8 +416,16 @@ int main(int, char**)
         CHECK((rv.control & OSprites::TRAFFIC_RHS) != 0);
         CHECK(oinitengine.car_x_pos + (oroad.road_width >> 16) + rv.xw1 == oinitengine.car_x_pos - r.car_x);
 
-        // Behind, beyond the horizon, or on another road: not drawn
-        r.distance = -1000;
+        // Level, or up to a car's length behind: alongside, at this player's depth (side by side on the start line)
+        r.distance = 0;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::ENABLE) != 0 && (rv.z >> 16) == 0x1FF);
+        r.distance = -OTraffic::RIVAL_ALONGSIDE;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::ENABLE) != 0 && (rv.z >> 16) == 0x1FF);
+
+        // Further behind, beyond the horizon, or on another road: not drawn
+        r.distance = -OTraffic::RIVAL_ALONGSIDE - 1;
         otraffic.tick_rival(r);
         CHECK((rv.control & OSprites::ENABLE) == 0);
         r.distance = 20 * k;

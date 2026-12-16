@@ -210,6 +210,7 @@ OTwoPlayer::OTwoPlayer()
     results = false;
     win = -1;
     hs_turn = -1;
+    saved_tick_fps = 0;
     sound2 = false;
     std::memset(peer, 0, sizeof(peer));
     for (int p = 0; p < 2; p++)
@@ -614,10 +615,19 @@ SegaPCM* OTwoPlayer::second_pcm() const
 // The other player on the road
 // ------------------------------------------------------------------------------------------------
 
+// On the course's road, as the other player sees it: from the start line to the end of the race, outside a
+// fork's split (states 1 to 10: the end of a stage, where the two roads go their own ways)
+bool OTwoPlayer::on_road()
+{
+    const int s = outrun.game_state;
+    const uint16_t split_state = oinitengine.rd_split_state;
+    return s >= GS_START1 && s <= GS_INGAME && !(split_state >= 1 && split_state <= 10);
+}
+
 void OTwoPlayer::capture_peer(int player)
 {
     Peer& p = peer[player];
-    p.racing   = outrun.game_state == GS_INGAME && oinitengine.rd_split_state == 0;
+    p.racing   = on_road();
     p.stage    = ostats.cur_stage;
     p.route    = ostats.route_info;
     p.road_pos = oroad.road_pos;
@@ -641,8 +651,9 @@ void OTwoPlayer::rival_tick()
     const Peer& me    = peer[current];
     const Peer& other = peer[current ^ 1];
 
-    // On the same road: the same stage and route, both racing (not in a road split, where the roads part)
-    const bool same_road = other.racing && outrun.game_state == GS_INGAME && oinitengine.rd_split_state == 0 &&
+    // On the same road: the same stage and route, both on it (from the start line; not in a fork, where the
+    // roads part)
+    const bool same_road = other.racing && on_road() &&
                            other.stage == ostats.cur_stage && other.route == ostats.route_info;
     (void) me;
 
@@ -674,6 +685,12 @@ void OTwoPlayer::begin_split(bool race)
             ocarselect.choose(0, colour);
         else
             oferrari.set_colour(colour);
+
+        // On the right-hand road (player 1 starts in the middle): side by side on the line, in sight of each other
+        const int16_t road_w = (int16_t) (oroad.road_width >> 16);
+        oinitengine.car_x_pos = (int16_t) -(road_w > 0 ? road_w : START_OFFSET);
+        oroad.car_x_bak = oinitengine.car_x_pos;
+        oinitengine.car_x_old = oinitengine.car_x_pos;
     }
     start_sound2();
     capture_peer(1);
@@ -695,6 +712,11 @@ void OTwoPlayer::begin_split(bool race)
     go = false;
     split = true;
     starting = false;
+    // The arcade's 30 ticks a second for both games (with 60 frames a second: see frame()), whatever the
+    // smooth 60 setting; it comes back with one game
+    saved_tick_fps = config.tick_fps;
+    if (config.fps == 60)
+        config.tick_fps = 30;
     video.start_split(config.engine.split_layout);
 
     // Both halves for this frame
@@ -711,6 +733,8 @@ void OTwoPlayer::end_split()
     if (!split) return;
     split = false;
     sound2 = false;
+    if (saved_tick_fps) config.tick_fps = saved_tick_fps;
+    saved_tick_fps = 0;
     if (current != 0) load(0);
     otraffic.hide_rival();
     video.end_split();
@@ -725,6 +749,8 @@ void OTwoPlayer::stop()
         split = false;
         video.end_split();
     }
+    if (saved_tick_fps) config.tick_fps = saved_tick_fps;
+    saved_tick_fps = 0;
     sound2 = false;
     otraffic.hide_rival();
     video.palette_bank = 0;
@@ -767,24 +793,31 @@ void OTwoPlayer::frame(bool tick_frame)
     }
     else
     {
+        // At 60 frames a second the games' logic runs on alternate frames (30 ticks a second each, as the
+        // arcade's), player 2's between player 1's, and each half of the picture is drawn after its game's
+        // logic: every frame has one game's logic and one half to draw, not two of each.
+        const bool stagger = config.fps == 60 && config.tick_fps == 30;
+        const bool tick1 = tick_frame;
+        const bool tick2 = stagger ? !tick_frame : tick_frame;
+
         // Player 1 (its controls read already)
-        outrun.tick(tick_frame);
-        if (tick_frame) input.frame_done();
+        outrun.tick(tick1);
+        if (tick1) input.frame_done();
         osoundint.tick();
         capture_peer(0);
-        video.draw_view(0);
+        if (tick1 || !stagger) video.draw_view(0);
         save(0);
 
         // Player 2, on the second controller, into its own sound program
         load(1);
         swap_input();
-        if (tick_frame)
+        if (tick2)
         {
             oinputs.tick();
             oinputs.do_gear();
         }
-        outrun.tick(tick_frame);
-        if (tick_frame)
+        outrun.tick(tick2);
+        if (tick2)
         {
             input.set_rumble(outrun.outputs->is_set(OOutputs::D_MOTOR), config.controls.rumble);
             input.frame_done();
@@ -794,7 +827,7 @@ void OTwoPlayer::frame(bool tick_frame)
         else
             osoundint.queue_clear();
         capture_peer(1);
-        video.draw_view(1);
+        if (tick2 || !stagger) video.draw_view(1);
         swap_input();
         save(1);
         load(0);
