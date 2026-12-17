@@ -66,6 +66,8 @@ void OSprites::init()
     jump_table[SPRITE_SHADOW].shadow = 7;
     jump_table[SPRITE_SMOKE1].init(SPRITE_SMOKE1);
     jump_table[SPRITE_SMOKE2].init(SPRITE_SMOKE2);
+    // 2 player mode: the other player's car (the sprite order lists an entry by its jump_index)
+    jump_table[SPRITE_RIVAL].init(SPRITE_RIVAL);
 
     oferrari.init(&jump_table[SPRITE_FERRARI], &jump_table[SPRITE_PASS1], &jump_table[SPRITE_PASS2], &jump_table[SPRITE_SHADOW]);
     
@@ -618,11 +620,29 @@ bool OSprites::build_hwsprite(oentry* input, osprite* output)
     // which correspond to different screen sizes
     uint32_t src_offsets = input->addr + ZOOM_LOOKUP[index];
 
+    // A frame that has only its largest size (FULL_FRAME: the 2 player mode's other player's Ferrari), smaller
+    // than that size covers: the largest, shrunk by the hardware (zoom / 0x80 of it; the hardware's limit is a
+    // quarter), at its size at full zoom scaled down
+    const bool full_frame = (input->control & FULL_FRAME) && ZOOM_LOOKUP[index] != SIZE1;
+    if (full_frame)
+    {
+        src_offsets = input->addr;
+        uint32_t z = 0x10000u / input->zoom;
+        if (z > 0x7FF) z = 0x7FF;
+        output->set_vzoom((uint16_t) z);
+        output->set_hzoom((uint16_t) z);
+    }
+
     uint16_t d0 = input->draw_props | (input->zoom << 8);
     uint16_t top_bit = d0 & 0x8000;
     d0 &= 0x7FFF; // Clear top bit
     
-    if (top_bit == 0)
+    if (full_frame)
+    {
+        width  = (uint16_t) (roms.rom0p->read8(WH_TABLE + 0x7F00 + roms.rom0p->read8(src_offsets + 1)) * input->zoom / 0x7F);
+        height = (uint16_t) (roms.rom0p->read8(WH_TABLE + 0x7F00 + roms.rom0p->read8(src_offsets + 3)) * input->zoom / 0x7F);
+    }
+    else if (top_bit == 0)
     {
         if (ZOOM_LOOKUP[index] != SIZE1) // Not largest sized sprite
         {

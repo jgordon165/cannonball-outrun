@@ -143,6 +143,9 @@ public:
     void clone();
     // The start banner's halves, from the start line as set up (the race's split; tests)
     void find_banner();
+    // Before the lights go green, each car is held in the middle of its own road: player 1 the left-hand road,
+    // player 2 the right-hand (road0 and road1 are car_x_pos plus and minus the road's width from the car)
+    void hold_start_place(int player);
 
 private:
     // 1 or 2, highlighted on the attract screens
@@ -183,8 +186,12 @@ private:
         uint16_t pal;
         bool hflip;
         uint8_t zoom;
+        bool ferrari;        // the Ferrari, not a Car Select vehicle
     } peer[2];
+
     void capture_peer(int player);
+    // A bump for a player from the other's car running into theirs (side it came from), applied on their next tick
+    int8_t bump_pending[2];
 
     bool sound2;
     void start_sound2();
@@ -202,7 +209,6 @@ private:
     // the road (12 lengths of road: road_pos units)
     static const int16_t START_OFFSET = 0xB0;
     static const int64_t START_TRAFFIC_PUSH = (int64_t) 12 << 16;
-    void start_place(bool move, int16_t x);
     static bool on_road();
 
     void begin_split(bool race);

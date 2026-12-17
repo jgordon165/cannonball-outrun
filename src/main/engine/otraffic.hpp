@@ -60,8 +60,15 @@ public:
         uint16_t pal;
         bool hflip;
         uint8_t zoom;
+        bool ferrari;        // the Ferrari (its frames have only their largest size), not a Car Select vehicle
     };
     void tick_rival(const Rival& r);
+    // Smallest the other player's Ferrari is drawn (the hardware shrinks its one size to a quarter at most)
+    static const uint8_t RIVAL_MIN_ZOOM = 0x20;
+    // The last tick_rival's new collision: 0 none, -1 the other car was on this player's left, 1 on the right
+    int8_t rival_hit;
+    // This player's car bumped by the other's (it ran into this one): a skid away from the side it came from
+    void rival_bumped(int8_t from_side);
     // The start line's traffic (init_stage1_traffic, waiting on the right-hand road) moved further down the
     // road by this distance (road_pos units), their spacing kept: the 2 player mode's player 2 starts on that side
     void push_start_traffic(int64_t distance);
