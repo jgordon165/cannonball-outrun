@@ -280,12 +280,12 @@ int main(int, char**)
     CHECK(OCarSelect::performance_of(0).top == 70 && OCarSelect::performance_of(0).accel == 50);
     CHECK(OCarSelect::performance_of(1).top == 80 && OCarSelect::performance_of(1).accel == 70);
     CHECK(OCarSelect::performance_of(2).top == 50 && OCarSelect::performance_of(2).accel == 50);
-    CHECK(OCarSelect::performance_of(3).top == 100 && OCarSelect::performance_of(3).accel == 100 &&
+    CHECK(OCarSelect::performance_of(3).top == 101 && OCarSelect::performance_of(3).accel == 99 &&
           OCarSelect::performance_of(3).steer == 100);                       // BMW
-    CHECK(OCarSelect::performance_of(4).top == 101 && OCarSelect::performance_of(4).accel == 101 &&
-          OCarSelect::performance_of(4).steer == 98);                        // Corvette
+    CHECK(OCarSelect::performance_of(4).top == 101 && OCarSelect::performance_of(4).accel == 102 &&
+          OCarSelect::performance_of(4).steer == 97);                        // Corvette
     CHECK(OCarSelect::performance_of(5).top == 99 && OCarSelect::performance_of(5).accel == 100 &&
-          OCarSelect::performance_of(5).steer == 102);                       // Porsche
+          OCarSelect::performance_of(5).steer == 103);                       // Porsche
     for (int g = 0; g < 3; g++) CHECK(OCarSelect::performance_of(g).steer == 100);
     {
         ocarselect.active = true;                         // racing in it
@@ -305,15 +305,17 @@ int main(int, char**)
         ocarselect.choose(3, 0);                          // set 5: the Porsche
         CHECK(ocarselect.scale_speed(0x1000000) == 0x1000000 * 99 / 100);
         CHECK(ocarselect.scale_rev_gain(0x10000) == 0x10000 * 100 / 99);  // speed gained as fast as the Ferrari
-        // Steering 2% more: over 50 ticks of 5 units, 255 (the fractions carried, both ways)
+        // Steering 3% more: over 100 ticks of 5 units, 515 (the fractions carried, both ways)
         int moved = 0;
-        for (int i = 0; i < 50; i++) moved += ocarselect.scale_steering(5);
-        CHECK(moved == 255);
+        for (int i = 0; i < 100; i++) moved += ocarselect.scale_steering(5);
+        CHECK(moved == 515);
         moved = 0;
-        for (int i = 0; i < 50; i++) moved += ocarselect.scale_steering(-5);
-        CHECK(moved == -255);
-        ocarselect.choose(2, 0);                          // set 3: unchanged
-        CHECK(ocarselect.scale_speed(0x1000000) == 0x1000000 && ocarselect.scale_rev_gain(0x10000) == 0x10000);
+        for (int i = 0; i < 100; i++) moved += ocarselect.scale_steering(-5);
+        CHECK(moved == -515);
+        ocarselect.choose(2, 0);                          // set 3: the BMW, 1% faster, 1% slower to gain speed
+        CHECK(ocarselect.scale_speed(0x1000000) == 0x1000000 * 101 / 100);
+        CHECK(ocarselect.scale_rev_gain(0x10000) == 0x10000 * 99 / 101);
+        CHECK(ocarselect.scale_steering(7) == 7);
         ocarselect.choose(0, 0);                          // the Ferrari: unchanged
         CHECK(ocarselect.scale_speed(0x1000000) == 0x1000000);
         config.engine.car_performance = false;

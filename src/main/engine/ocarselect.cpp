@@ -143,9 +143,10 @@ OCarSelect::Performance OCarSelect::performance_of(uint8_t gfx)
         case 0:  return { 70, 50, 100 };   // Semi truck (lorry)
         case 1:  return { 80, 70, 100 };   // Pickup truck
         case 2:  return { 50, 50, 100 };   // Beetle
-        case 4:  return { 101, 101, 98 };  // Corvette
-        case 5:  return { 99, 100, 102 };  // Porsche
-        default: return { 100, 100, 100 }; // BMW
+        case 3:  return { 101, 99, 100 };  // BMW
+        case 4:  return { 101, 102, 97 };  // Corvette
+        case 5:  return { 99, 100, 103 };  // Porsche
+        default: return { 100, 100, 100 };
     }
 }
 

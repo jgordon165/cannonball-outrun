@@ -99,8 +99,8 @@ public:
 
     // Vehicle speeds (config.engine.car_performance): the chosen vehicle's top speed, acceleration and steering, as
     // percentages of the Ferrari's. By traffic graphics set, in the ROM's order (Lorry, Pickup, Beetle, BMW,
-    // Corvette, Porsche): the semi truck 70/50/100, the pickup 80/70/100, the Beetle 50/50/100, the Corvette
-    // 101/101/98, the Porsche 99/100/102, the BMW (and the Ferrari) 100/100/100.
+    // Corvette, Porsche): the semi truck 70/50/100, the pickup 80/70/100, the Beetle 50/50/100, the BMW
+    // 101/99/100, the Corvette 101/102/97, the Porsche 99/100/103 (the Ferrari 100/100/100).
     struct Performance { int top, accel, steer; };
     static Performance performance_of(uint8_t gfx);
     // What the player drives now: 100/100/100 unless the option is on and they're in a traffic vehicle
