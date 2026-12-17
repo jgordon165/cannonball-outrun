@@ -454,9 +454,13 @@ int main(int, char**)
         r.ferrari = true;
         otraffic.tick_rival(r);
         CHECK((rv.control & OSprites::FULL_FRAME) != 0 && (rv.control & OSprites::ENABLE) != 0);
-        r.distance = 4 * k;                                   // far: zoom under a quarter
+        r.distance = 4 * k;                                   // far: a quarter, still in sight
         otraffic.tick_rival(r);
-        CHECK((rv.control & OSprites::ENABLE) == 0);
+        CHECK((rv.control & OSprites::ENABLE) != 0 && rv.zoom == OTraffic::RIVAL_MIN_ZOOM);
+        r.distance = 5 * k;                                   // near the horizon (depth over 2): still there
+        otraffic.tick_rival(r);
+        CHECK(OTraffic::rival_depth(5 * k) >= 2);
+        CHECK((rv.control & OSprites::ENABLE) != 0 && rv.zoom == OTraffic::RIVAL_MIN_ZOOM);
         r.ferrari = false;
         r.distance = k / 2;
         otraffic.tick_rival(r);
