@@ -314,6 +314,29 @@ int main(int, char**)
         CHECK(mini.addr == outrun.adr.sprite_minicar_up && mini.zoom == MINI_ZOOM);
     }
 
+    // A frame with only its largest size (FULL_FRAME: the 2 player mode's other player's Ferrari) keeps shrinking
+    // with its zoom, past the arcade hardware's quarter (hwsprites' EXTENDED_ZOOM), until it's a few pixels
+    {
+        int last = 1000;
+        const uint8_t zooms[] = { 0x7F, 0x40, 0x20, 0x10, 0x08 };
+        for (uint8_t z : zooms)
+        {
+            oentry e;
+            std::memset(&e, 0, sizeof(e));
+            e.addr = FERRARI_HEADER;
+            e.zoom = z;
+            e.draw_props = oentry::BOTTOM;
+            e.control = OSprites::FULL_FRAME;
+            int16_t l, r;
+            const bool drawn = osprites.measure(e, l, r);
+            const int w = drawn ? r - l + 1 : 0;
+            std::printf("full frame at zoom 0x%02X: %d pixels wide\n", z, w);
+            CHECK(w < last);
+            if (z == 0x08) CHECK(w <= 4);
+            last = w;
+        }
+    }
+
     std::printf(failures ? "car select fit: %d failures\n" : "car select fit: ok\n", failures);
     return failures ? 1 : 0;
 }

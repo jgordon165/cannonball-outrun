@@ -621,14 +621,21 @@ bool OSprites::build_hwsprite(oentry* input, osprite* output)
     uint32_t src_offsets = input->addr + ZOOM_LOOKUP[index];
 
     // A frame that has only its largest size (FULL_FRAME: the 2 player mode's other player's Ferrari), smaller
-    // than that size covers: the largest, shrunk by the hardware (zoom / 0x80 of it; the hardware's limit is a
-    // quarter), at its size at full zoom scaled down
+    // than that size covers: the largest, shrunk by the sprite renderer (zoom / 0x80 of it), at its size at full
+    // zoom scaled down. Smaller than the hardware's quarter, the zoom steps go in eighths with EXTENDED_ZOOM set
+    // (hwsprites reads them 8 times larger), so it keeps shrinking, to 1/32 of its size.
     const bool full_frame = (input->control & FULL_FRAME) && ZOOM_LOOKUP[index] != SIZE1;
+    bool extended_zoom = false;
     if (full_frame)
     {
         src_offsets = input->addr;
         uint32_t z = 0x10000u / input->zoom;
-        if (z > 0x7FF) z = 0x7FF;
+        if (z > 0x7FF)
+        {
+            extended_zoom = true;
+            z >>= 3;
+            if (z > 0x7FF) z = 0x7FF;
+        }
         output->set_vzoom((uint16_t) z);
         output->set_hzoom((uint16_t) z);
     }
@@ -810,6 +817,8 @@ bool OSprites::build_hwsprite(oentry* input, osprite* output)
 
     // cont2:
     set_hrender(input, output, roms.rom0p->read16(src_offsets + 4), width);
+    if (extended_zoom)
+        output->data[4] |= hwsprites::EXTENDED_ZOOM;
     
     // -------------------------------------------------------------------------
     // Set Sprite Pitch & Priority
