@@ -687,10 +687,14 @@ void OCarSelect::draw_text()
     const Performance p = config.engine.car_performance && car > 0 ? performance_of(list[car].gfx)
                                                                    : Performance{100, 100, 100};
     // Against the Ferrari (100), e.g. "SPEED 101 ACCEL 101 STEER 98 PCT" (no '+' in the arcade font)
+    // ("PCT" left off if it wouldn't fit the line)
+    char stats[48] = "";
     if (p.top != 100 || p.accel != 100 || p.steer != 100)
-        std::snprintf(text, sizeof text, "SPEED %d ACCEL %d STEER %d PCT", p.top, p.accel, p.steer);
-    else
-        text[0] = 0;
+    {
+        std::snprintf(stats, sizeof stats, "SPEED %d ACCEL %d STEER %d PCT", p.top, p.accel, p.steer);
+        if (std::strlen(stats) > TEXT_WIDTH) stats[std::strlen(stats) - 4] = 0;
+    }
+    std::snprintf(text, sizeof text, "%.32s", stats);
     text_line(ROW_PERF, text, OHud::GREY);
     text_line(ROW_HELP1, "STEER CAR - GEAR COLOUR", OHud::GREY);
     const int seconds = (TIMEOUT_TICKS - ticks) / 30;
