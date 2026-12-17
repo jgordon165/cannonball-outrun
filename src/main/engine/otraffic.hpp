@@ -61,12 +61,20 @@ public:
         bool hflip;
         uint8_t zoom;
         bool ferrari;        // the Ferrari (its frames have only their largest size), not a Car Select vehicle
+        const char* tag;     // shown above it on this player's screen ("1P", "2P"), or NULL
     };
     void tick_rival(const Rival& r);
     // Below this zoom the other player's Ferrari is shrunk past the arcade hardware's quarter (hwsprites'
     // EXTENDED_ZOOM), on to the horizon
     static const uint8_t RIVAL_MIN_ZOOM = 0x20;
     // The last tick_rival's new collision: 0 none, -1 the other car was on this player's left, 1 on the right
+    // The tag above the other player's car: the two text cells it's written over (their address, what they held
+    // and what the tag put there), put back as the car moves
+    bool tag_shown;
+    uint32_t tag_addr;
+    uint16_t tag_under[2], tag_text[2];
+    void tag_clear();
+    void tag_draw(const oentry* sprite, const char* tag);
     int8_t rival_hit;
     // This player's car bumped by the other's (it ran into this one): a skid away from the side it came from
     void rival_bumped(int8_t from_side);

@@ -94,6 +94,8 @@ public:
 
 	// +10 [Word] Sprite Width
 	uint16_t width;
+	// Its height as last drawn (Cannonball: the 2 player mode's tag above the other player's car)
+	uint16_t height;
 
 	// +14 [Word] Sprite to Sprite Priority (Lower Number = Draw Earlier)
 	uint16_t priority;
@@ -167,6 +169,7 @@ public:
 		x = 0;
 		y = 0;
 		width = 0;
+		height = 0;
 		priority = 0;
 		dst_index = 0;
 		addr = 0;

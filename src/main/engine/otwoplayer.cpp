@@ -678,6 +678,7 @@ void OTwoPlayer::rival_tick()
     r.hflip    = other.hflip;
     r.zoom     = other.zoom;
     r.ferrari  = other.ferrari;
+    r.tag      = current == 0 ? "2P" : "1P";
     otraffic.tick_rival(r);
 
     // This car ran into the other: the other feels it, from the opposite side (it was on this one's left: this

@@ -44,6 +44,7 @@ void OTraffic::init()
     collision_traffic = 0;
     collision_mask    = 0;
     rival_fx          = 0;
+    tag_shown         = false;
     rival_hit         = 0;
 
     traffic_speed_total = 0;
@@ -867,8 +868,46 @@ void OTraffic::rival_bumped(int8_t from_side)
     osoundint.queue_sound(sound::REBOUND);
 }
 
+// The text cells the tag was written over, as they were (only those still showing the tag: whatever the game has
+// written there since stays)
+void OTraffic::tag_clear()
+{
+    if (!tag_shown) return;
+    for (int i = 0; i < 2; i++)
+    {
+        const uint32_t adr = tag_addr + i * 2;
+        if (video.read_text16(adr) == tag_text[i])
+            video.write_text16(adr, tag_under[i]);
+    }
+    tag_shown = false;
+}
+
+// The tag in the text layer just above the car's top, centred on it: within the original screen (the text
+// layer's), between the HUD at the top and the bottom. Sprite x 0 is the screen's centre, text column
+// (x + 352) / 8; sprite y is the car's bottom row.
+void OTraffic::tag_draw(const oentry* sprite, const char* tag)
+{
+    tag_clear();
+    if (!tag || !sprite->width || !sprite->height) return;
+
+    const int col = (sprite->x + 352 - 8) / 8;            // two characters, centred
+    const int row = (sprite->y - (int) sprite->height) / 8 - 1;
+    if (col < 25 || col > 61 || row < 3 || row > 24) return;
+
+    tag_addr = 0x110000 + ((col + row * 64) << 1);
+    for (int i = 0; i < 2; i++)
+    {
+        const uint32_t a = tag_addr + i * 2;
+        tag_under[i] = video.read_text16(a);
+        tag_text[i]  = (uint16_t) ((OHud::PINK << 8) | (uint8_t) tag[i]);
+        video.write_text16(a, tag_text[i]);
+    }
+    tag_shown = true;
+}
+
 void OTraffic::hide_rival()
 {
+    tag_clear();
     oentry* sprite = &osprites.jump_table[OSprites::SPRITE_RIVAL];
     sprite->control &= ~(OSprites::ENABLE | OSprites::TRAFFIC_SPRITE);
     sprite->z = 0;
@@ -978,6 +1017,9 @@ void OTraffic::tick_rival(const Rival& r)
 
     osprites.map_palette(sprite);
     osprites.do_spr_order_shadows(sprite);
+
+    // Whose car it is, above it (its size as last drawn)
+    tag_draw(sprite, r.tag);
 }
 
 void OTraffic::push_start_traffic(int64_t distance)

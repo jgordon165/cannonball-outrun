@@ -61,6 +61,7 @@ public:
     void write_text32(uint32_t*, const uint32_t);
     void write_text32(uint32_t, const uint32_t);
     uint8_t read_text8(uint32_t);
+    uint16_t read_text16(uint32_t);
 
     void clear_tile_ram();    
     void write_tile8(uint32_t, const uint8_t);
