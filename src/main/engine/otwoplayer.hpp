@@ -197,11 +197,12 @@ private:
     bool banner_on;
     uint8_t banner_entry[2];
     uint32_t banner_addr[2];
-    // The start line: player 1 this far left of the middle, player 2 this far right (car_x_pos), and the start
-    // line's traffic this much further down the road (12 lengths of road: road_pos units)
-    static const int16_t START_SPREAD = 0x50;
+    // The start line: player 2 on the right-hand road (when the road's width isn't known, this far right:
+    // car_x_pos), player 1 in the middle as the game puts it, and the start line's traffic this much further down
+    // the road (12 lengths of road: road_pos units)
+    static const int16_t START_OFFSET = 0xB0;
     static const int64_t START_TRAFFIC_PUSH = (int64_t) 12 << 16;
-    void start_place(int16_t x);
+    void start_place(bool move, int16_t x);
     static bool on_road();
 
     void begin_split(bool race);
