@@ -24,6 +24,7 @@
 #include "engine/osprites.hpp"
 #include "engine/otraffic.hpp"
 #include "engine/ocrash.hpp"
+#include "engine/ohud.hpp"
 #include "trackloader.hpp"
 #include "engine/audio/osoundint.hpp"
 
@@ -489,6 +490,51 @@ int main(int, char**)
             out.init();
             osprites.build_hwsprite(&e, &out);
             CHECK((out.data[4] & hwsprites::EXTENDED_ZOOM) == 0);
+        }
+
+        // The other player's tag ("2P" on player 1's screen) in the text layer just above the car, centred, over
+        // whatever text was there; put back as the car moves, and when it's out of sight
+        {
+            r.show = true;
+            r.ferrari = false;
+            r.car_x = 0x40;
+            r.distance = k / 2;
+            r.tag = "2P";
+            rv.width = 40;
+            rv.height = 32;
+            for (uint32_t a = 0; a < 0x1000; a += 2) video.write_text16(0x110000 + a, 0x0041);   // 'A' everywhere
+            otraffic.tick_rival(r);
+            const int col = (rv.x + 352 - 8) / 8, row = (rv.y - 32) / 8 - 1;
+            const uint32_t at = 0x110000 + ((col + row * 64) << 1);
+            CHECK(otraffic.tag_shown && otraffic.tag_addr == at);
+            CHECK(video.read_text16(at) == ((OHud::PINK << 8) | '2'));
+            CHECK(video.read_text16(at + 2) == ((OHud::PINK << 8) | 'P'));
+            CHECK(video.read_text16(at - 2) == 0x0041 && video.read_text16(at + 4) == 0x0041);
+            r.car_x = 0x40 - 0x60;                            // across the road: the old cells put back
+            otraffic.tick_rival(r);
+            CHECK(otraffic.tag_shown && otraffic.tag_addr != at);
+            CHECK(video.read_text16(at) == 0x0041 && video.read_text16(at + 2) == 0x0041);
+            const uint32_t at2 = otraffic.tag_addr;
+            r.tag = "1P";                                     // player 2's screen
+            otraffic.tick_rival(r);
+            CHECK(video.read_text16(otraffic.tag_addr) == ((OHud::PINK << 8) | '1'));
+            video.write_text16(otraffic.tag_addr + 2, 0x0042); // the game writes over it: its text stays
+            r.car_x = 0x40;
+            r.distance = 20 * k;                              // out of sight: gone
+            otraffic.tick_rival(r);
+            CHECK(!otraffic.tag_shown);
+            CHECK(video.read_text16(at2) == 0x0041 && video.read_text16(at2 + 2) == 0x0042);
+            r.distance = k / 2;                               // over the HUD's rows or off the screen: not drawn
+            rv.height = 0x100;
+            otraffic.tick_rival(r);
+            CHECK(!otraffic.tag_shown);
+            rv.height = 32;
+            otraffic.tick_rival(r);
+            CHECK(otraffic.tag_shown);
+            otraffic.hide_rival();
+            CHECK(!otraffic.tag_shown && video.read_text16(at) == 0x0041);
+            r.tag = NULL;
+            for (uint32_t a = 0; a < 0x1000; a += 2) video.write_text16(0x110000 + a, 0);
         }
 
         // Right in front, in line: run into it as into traffic (this car slowed to its speed less 80, a bump)

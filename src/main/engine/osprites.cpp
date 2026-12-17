@@ -681,6 +681,7 @@ bool OSprites::build_hwsprite(oentry* input, osprite* output)
     }
     // loc 9582:
     input->width = width;
+    input->height = height;
     
     // -------------------------------------------------------------------------
     // Set Sprite X & Y Values

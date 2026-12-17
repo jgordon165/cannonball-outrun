@@ -267,6 +267,11 @@ uint8_t Video::read_text8(uint32_t addr)
     return tile_layer->text_ram[addr & 0xFFF];
 }
 
+uint16_t Video::read_text16(uint32_t addr)
+{
+    return (uint16_t) ((read_text8(addr) << 8) | read_text8(addr + 1));
+}
+
 // ---------------------------------------------------------------------------
 // Tile Handling Code
 // ---------------------------------------------------------------------------
