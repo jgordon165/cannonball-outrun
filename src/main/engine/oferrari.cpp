@@ -687,8 +687,8 @@ void OFerrari::set_ferrari_x()
         return;
     }
     
-    oinitengine.car_x_pos += steering;
-    
+    oinitengine.car_x_pos += ocarselect.scale_steering(steering); // Car Select: the vehicle's steering
+
     int16_t road_width_change = (oroad.road_width >> 16) - road_width_old;
     road_width_old = (oroad.road_width >> 16);
     if (oinitengine.car_x_pos < 0)
