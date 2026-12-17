@@ -26,6 +26,8 @@ public:
 	enum 
     {
 		HFLIP = 0x1,			// Bit 0: Horizontally flip sprite
+        FULL_FRAME = 0x2,       // Bit 1 (unused by the game): always the largest of the frame's sizes, shrunk by the
+                                // hardware (the 2 player mode's other player: the Ferrari has only that size)
 		WIDE_ROAD = 0x4,		// Bit 2: Set if road_width >= 0x118, 
         TRAFFIC_SPRITE = 0x8,   // Bit 3: Traffic Sprite - Set for traffic
         SHADOW = 0x10,          // Bit 4: Sprite has shadows

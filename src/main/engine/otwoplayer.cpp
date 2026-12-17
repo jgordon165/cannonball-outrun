@@ -216,6 +216,7 @@ OTwoPlayer::OTwoPlayer()
     banner_addr[0] = banner_addr[1] = 0;
     sound2 = false;
     std::memset(peer, 0, sizeof(peer));
+    bump_pending[0] = bump_pending[1] = 0;
     for (int p = 0; p < 2; p++)
     {
         ready[p] = over[p] = waiting_shown[p] = false;
@@ -646,6 +647,7 @@ void OTwoPlayer::capture_peer(int player)
     p.pal   = car->pal_src;
     p.hflip = (car->control & OSprites::HFLIP) != 0;
     p.zoom  = car->zoom ? car->zoom : 0x7F;
+    p.ferrari = !ocarselect.custom();
 }
 
 void OTwoPlayer::rival_tick()
@@ -653,6 +655,12 @@ void OTwoPlayer::rival_tick()
     if (!split) return;
     const Peer& me    = peer[current];
     const Peer& other = peer[current ^ 1];
+
+    // The other car ran into this one last tick: this one feels it too
+    if (bump_pending[current] && outrun.tick_frame && outrun.game_state == GS_INGAME)
+        otraffic.rival_bumped(bump_pending[current]);
+    if (outrun.tick_frame)
+        bump_pending[current] = 0;
 
     // On the same road: the same stage and route, both on it (from the start line; not in a fork, where the
     // roads part)
@@ -669,7 +677,13 @@ void OTwoPlayer::rival_tick()
     r.pal      = other.pal;
     r.hflip    = other.hflip;
     r.zoom     = other.zoom;
+    r.ferrari  = other.ferrari;
     otraffic.tick_rival(r);
+
+    // This car ran into the other: the other feels it, from the opposite side (it was on this one's left: this
+    // one came at it from its right)
+    if (otraffic.rival_hit)
+        bump_pending[current ^ 1] = (int8_t) -otraffic.rival_hit;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -691,17 +705,20 @@ void OTwoPlayer::begin_split(bool race)
         else
             oferrari.set_colour(colour);
 
-        // On the right-hand road; player 1 where the game puts the car, in the middle. Side by side on the line,
-        // in sight of each other (the start banner is drawn across each screen wherever the car is: banner_span)
-        const int16_t road_w = (int16_t) (oroad.road_width >> 16);
-        start_place(true, (int16_t) -(road_w > 0 ? road_w : START_OFFSET));
+        // The middle of the right-hand road; player 1 the left-hand (below). Side by side on the line, in sight of
+        // each other (the start banner is drawn across each screen wherever the car is: banner_span)
+        hold_start_place(1);
+        otraffic.push_start_traffic(START_TRAFFIC_PUSH);
     }
     start_sound2();
     capture_peer(1);
     save(1);
     load(0);
     if (race)
-        start_place(false, 0);
+    {
+        hold_start_place(0);
+        otraffic.push_start_traffic(START_TRAFFIC_PUSH);
+    }
     capture_peer(0);
 
     // Player 2 used a credit too
@@ -716,6 +733,7 @@ void OTwoPlayer::begin_split(bool race)
         waited[p] = 0;
     }
     go = false;
+    bump_pending[0] = bump_pending[1] = 0;
     split = true;
     starting = false;
     // The arcade's 30 ticks a second for both games (with 60 frames a second: see frame()), whatever the
@@ -734,17 +752,16 @@ void OTwoPlayer::begin_split(bool race)
     load(0);
 }
 
-// A player's start line: their car moved to x (car_x_pos: > 0 left of the middle, < 0 right) or left where the game
-// put it, and the start line's traffic further down the road (it waits on the right, in front of player 2)
-void OTwoPlayer::start_place(bool move, int16_t x)
+void OTwoPlayer::hold_start_place(int player)
 {
-    if (move)
-    {
-        oinitengine.car_x_pos = x;
-        oinitengine.car_x_old = x;
-        oroad.car_x_bak = x;
-    }
-    otraffic.push_start_traffic(START_TRAFFIC_PUSH);
+    const int s = outrun.game_state;
+    if (s < GS_INIT_GAME || s > GS_START3) return;
+    int16_t road_w = (int16_t) (oroad.road_width >> 16);
+    if (road_w <= 0) road_w = START_OFFSET;
+    const int16_t x = player == 0 ? road_w : (int16_t) -road_w;
+    oinitengine.car_x_pos = x;
+    oinitengine.car_x_old = x;
+    oroad.car_x_bak = x;
 }
 
 // The start banner's halves (the start line's entries 46 and 47, the two halves of the start sign), left one first
@@ -866,6 +883,7 @@ void OTwoPlayer::frame(bool tick_frame)
         outrun.tick(tick1);
         if (tick1) input.frame_done();
         osoundint.tick();
+        hold_start_place(0);
         capture_peer(0);
         if (tick1 || !stagger) video.draw_view(0);
         save(0);
@@ -888,6 +906,7 @@ void OTwoPlayer::frame(bool tick_frame)
             osoundint.tick();
         else
             osoundint.queue_clear();
+        hold_start_place(1);
         capture_peer(1);
         if (tick2 || !stagger) video.draw_view(1);
         swap_input();

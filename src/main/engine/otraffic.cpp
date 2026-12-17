@@ -44,6 +44,7 @@ void OTraffic::init()
     collision_traffic = 0;
     collision_mask    = 0;
     rival_fx          = 0;
+    rival_hit         = 0;
 
     traffic_speed_total = 0;
     traffic_speed_avg   = 0;
@@ -854,6 +855,18 @@ int32_t OTraffic::rival_depth(int64_t distance)
     return z > 0x7FFF ? 0x7FFF : (int32_t) z;
 }
 
+void OTraffic::rival_bumped(int8_t from_side)
+{
+    // Pushed away from the side the other car came from, as a bump from traffic skids the car (check_collision)
+    int16_t d0 = from_side < 0 ? OCrash::SKID_RESET : -OCrash::SKID_RESET;
+    if (config.engine.bumper)
+        d0 /= 3;
+    d0 += ocrash.skid_counter;
+    if (d0 <= OCrash::SKID_MAX && d0 >= -OCrash::SKID_MAX)
+        ocrash.skid_counter = d0;
+    osoundint.queue_sound(sound::REBOUND);
+}
+
 void OTraffic::hide_rival()
 {
     oentry* sprite = &osprites.jump_table[OSprites::SPRITE_RIVAL];
@@ -914,6 +927,18 @@ void OTraffic::tick_rival(const Rival& r)
     if (depth_zoom > 0x7F) depth_zoom = 0x7F;
     uint16_t zoom = (uint16_t) ((r.zoom * depth_zoom) / 0x7F);
     sprite->zoom = (uint8_t) (zoom < 1 ? 1 : zoom > 0xFF ? 0xFF : zoom);
+    if (r.ferrari)
+    {
+        // The Ferrari has its largest size only: the hardware shrinks it, to a quarter at most; further off, not drawn
+        if (sprite->zoom < RIVAL_MIN_ZOOM)
+        {
+            hide_rival();
+            return;
+        }
+        sprite->control |= OSprites::FULL_FRAME;
+    }
+    else
+        sprite->control &= ~OSprites::FULL_FRAME;
     sprite->addr = r.addr;
     sprite->pal_src = r.pal;
     if (r.hflip) sprite->control |= OSprites::HFLIP;
@@ -944,10 +969,14 @@ void OTraffic::tick_rival(const Rival& r)
             fx = sound::REBOUND;
         }
     }
+    rival_hit = 0;
     if (outrun.tick_frame)
     {
         if (!rival_fx && fx)
+        {
             osoundint.queue_sound((uint8_t) fx);
+            rival_hit = sprite->x < 0 ? -1 : 1;
+        }
         rival_fx = (uint8_t) fx;
     }
 

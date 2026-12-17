@@ -23,6 +23,7 @@
 #include "engine/oinitengine.hpp"
 #include "engine/osprites.hpp"
 #include "engine/otraffic.hpp"
+#include "engine/ocrash.hpp"
 #include "trackloader.hpp"
 #include "engine/audio/osoundint.hpp"
 
@@ -377,6 +378,7 @@ int main(int, char**)
         CHECK(OTraffic::rival_depth(k / 4) > OTraffic::rival_depth(k / 2));
         CHECK(OTraffic::rival_depth(10 * k) == 0);            // past the horizon
 
+        osprites.init();                                      // as init_jump_table does for each game
         outrun.game_state = GS_INGAME;
         outrun.tick_frame = true;
         oroad.road_width = 0xB0 << 16;
@@ -438,6 +440,44 @@ int main(int, char**)
         otraffic.tick_rival(r);
         CHECK((rv.control & OSprites::ENABLE) == 0);
 
+        // Drawn: the sprite order lists it under its own entry (not another sprite's)
+        CHECK(rv.jump_index == OSprites::SPRITE_RIVAL);
+        r.show = true;
+        r.car_x = 0x40;
+        r.distance = k / 2;
+        osprites.spr_cnt_main = 0;
+        otraffic.tick_rival(r);
+        CHECK(osprites.spr_cnt_main == 1);
+
+        // The Ferrari: its one size, shrunk by the hardware, not drawn smaller than a quarter; a Car Select vehicle,
+        // the game's sizes
+        r.ferrari = true;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::FULL_FRAME) != 0 && (rv.control & OSprites::ENABLE) != 0);
+        r.distance = 4 * k;                                   // far: zoom under a quarter
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::ENABLE) == 0);
+        r.ferrari = false;
+        r.distance = k / 2;
+        otraffic.tick_rival(r);
+        CHECK((rv.control & OSprites::FULL_FRAME) == 0 && (rv.control & OSprites::ENABLE) != 0);
+        {
+            // The largest frame (no smaller size's offset), the hardware zoom for the size: 0x10000 / zoom
+            oentry e = rv;
+            e.control |= OSprites::FULL_FRAME;
+            e.zoom = 0x30;
+            e.addr = 0x1000;
+            osprite out;
+            out.init();
+            osprites.build_hwsprite(&e, &out);
+            CHECK((out.data[4] & 0x7FF) == 0x10000 / 0x30);
+            CHECK((out.data[3] & 0x7FF) == 0x10000 / 0x30);
+            e.zoom = 0x10;                                    // the hardware's limit
+            out.init();
+            osprites.build_hwsprite(&e, &out);
+            CHECK((out.data[4] & 0x7FF) == 0x7FF);
+        }
+
         // Right in front, in line: run into it as into traffic (this car slowed to its speed less 80, a bump)
         r.show = true;
         r.car_x = 0x40;
@@ -448,6 +488,17 @@ int main(int, char**)
         CHECK((rv.z >> 16) >= 0x1D8);
         CHECK(otraffic.collision_traffic == 1);
         CHECK((oinitengine.car_increment >> 16) == 0xA0 - 80);
+        CHECK(otraffic.rival_hit != 0);                       // a new collision: the other player feels it too
+        otraffic.tick_rival(r);
+        CHECK(otraffic.rival_hit == 0);                       // the same collision held: once
+        // The other player's bump: a skid away from the side the car came from
+        ocrash.skid_counter = 0;
+        otraffic.rival_bumped(-1);
+        CHECK(ocrash.skid_counter > 0);
+        ocrash.skid_counter = 0;
+        otraffic.rival_bumped(1);
+        CHECK(ocrash.skid_counter < 0);
+        ocrash.skid_counter = 0;
         // To one side: no bump
         oinitengine.car_increment = 0x100 << 16;
         otraffic.collision_traffic = 0;
@@ -481,6 +532,21 @@ int main(int, char**)
             CHECK(t.z >= 0x10000 && (t.z >= want - 2 || t.z == 0x10000) && t.z <= want + 2 + 0x10000);
         }
         CHECK(moved >= 2);
+
+        // Until the lights go green, each car is held in the middle of its own road: player 1 the left (car_x_pos
+        // plus the road's width), player 2 the right; once racing, left to the player
+        oroad.road_width = 0xC0 << 16;
+        outrun.game_state = GS_START2;
+        oinitengine.car_x_pos = 5;
+        otwoplayer.hold_start_place(0);
+        CHECK(oinitengine.car_x_pos == 0xC0 && oroad.car_x_bak == 0xC0);
+        otwoplayer.hold_start_place(1);
+        CHECK(oinitengine.car_x_pos == -0xC0 && oroad.car_x_bak == -0xC0);
+        outrun.game_state = GS_INGAME;
+        oinitengine.car_x_pos = 5;
+        otwoplayer.hold_start_place(1);
+        CHECK(oinitengine.car_x_pos == 5);
+        outrun.game_state = GS_INIT;
     }
 
     // ---------------------------------------------------------------------------------------------
