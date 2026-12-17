@@ -236,6 +236,7 @@ int main(int, char**)
         { FERRARI_HEADER, true,  0, 0, fc },
         { FERRARI_HEADER, false, 1, 6, 6 + fc },   // the Ferrari's frame shifted by its x offset
         { FERRARI_OFF,    true,  2, -9, -9 + oc }, // a frame whose body is off centre: the vehicle's body follows it
+        { FERRARI_OFF,    true,  3, 4, 4 + oc },   // a hard skid (the rightmost view)
     };
     int slid[4] = {};
     for (int vehicle = 1; vehicle <= 3; vehicle++)
@@ -247,7 +248,7 @@ int main(int, char**)
         {
             car->control = c.mirrored ? OSprites::HFLIP : 0;
             const int16_t x = ocarselect.set_frame(car, c.turn, false, c.ferrari, c.x_off);
-            CHECK(ocarselect.view() == c.turn);
+            CHECK(ocarselect.view() == OCarSelect::view_for(c.turn));
             CHECK(car->zoom == ocarselect.vehicle_zoom());
             int m, w;
             CHECK(centre(car->addr, car->zoom, c.mirrored, x, m, w));

@@ -52,7 +52,8 @@ public:
     bool custom() const { return active && car > 0; }
 
     // The player's car sprite this tick, following the Ferrari's frame as OFerrari chose it:
-    //   turn           the Ferrari's turn level: 0 straight, 1 part turned, 2 fully turned (HFLIP set for left)
+    //   turn           the Ferrari's turn level: 0 straight, 1 part turned, 2 fully turned, 3 a hard skid
+    //                  (HFLIP set for left); shown as view_for(turn)
     //   uphill         the road ahead climbs (the vehicle's uphill frames)
     //   ferrari_frame  the Ferrari frame it would draw, and ferrari_x the x offset it would draw it at
     // Returns the x offset for the vehicle: the Ferrari body's shift from the car's centre for this frame, scaled to
@@ -81,6 +82,11 @@ public:
 
     // The turning view shown (0 straight, 1 right, 2 rightmost) and the zoom the vehicle is drawn at
     int view() const { return level; }
+    // The view for a Ferrari turn level (set_frame's turn). Traffic's views are chosen by how far to the side of the
+    // player a car is (turned frames from 0x10 off, rightmost from 0x30), so they show far more of its side than
+    // the Ferrari's turning frames show of its: a step gentler. Straight and part turned: straight; fully turned:
+    // turned; only a hard skid: the rightmost.
+    static int view_for(int turn);
     // The centre of a Ferrari frame's body relative to its x, as measured (false if it couldn't be)
     bool ferrari_centre(uint32_t frame, bool mirrored, int16_t& centre);
     uint8_t vehicle_zoom() const { return car_zoom; }
@@ -118,7 +124,7 @@ private:
     int16_t centre[4][2][2]; // [frame][uphill][mirrored]: x to add to centre its opaque pixels
     bool centred[4][2][2];
 
-    // The view shown (the Ferrari's turn level)
+    // The view shown (view_for the Ferrari's turn level)
     int level;
 
     // Ferrari frames measured so far: where their bodies sit

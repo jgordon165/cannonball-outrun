@@ -123,18 +123,24 @@ int main(int, char**)
     CHECK(ocarselect.view() == 0);
     ocarselect.set_frame(car, 0, true, 0x1234, 0);
     CHECK(car->addr == fake_frame(3, 1, 1));
-    // The view is the Ferrari's turn level at once, both ways, with no steps or delay of its own
+    // The view follows the Ferrari's turn level at once, both ways, with no steps or delay of its own, a step
+    // gentler than traffic's (traffic's views show a car beside the player): part turned stays straight, fully
+    // turned is the turned view, only a hard skid the rightmost
     ocarselect.set_frame(car, 2, false, 0x1234, 0);
-    CHECK(ocarselect.view() == 2 && car->addr == fake_frame(3, 3, 0));
-    ocarselect.set_frame(car, 1, false, 0x1234, 0);
     CHECK(ocarselect.view() == 1 && car->addr == fake_frame(3, 2, 0));
+    ocarselect.set_frame(car, 1, false, 0x1234, 0);
+    CHECK(ocarselect.view() == 0 && car->addr == fake_frame(3, 1, 0));
+    ocarselect.set_frame(car, 3, false, 0x1234, 0);
+    CHECK(ocarselect.view() == 2 && car->addr == fake_frame(3, 3, 0));
     ocarselect.set_frame(car, 0, false, 0x1234, 0);
     CHECK(ocarselect.view() == 0 && car->addr == fake_frame(3, 1, 0));
     ocarselect.set_frame(car, 2, false, 0x1234, 0);
-    CHECK(ocarselect.view() == 2);
+    CHECK(ocarselect.view() == 1);
     CHECK(!(car->control & OSprites::HFLIP));
-    ocarselect.set_frame(car, 9, false, 0x1234, 0); // clamped
+    ocarselect.set_frame(car, 9, false, 0x1234, 0); // clamped: the hardest
     CHECK(car->addr == fake_frame(3, 3, 0));
+    CHECK(OCarSelect::view_for(-1) == 0 && OCarSelect::view_for(0) == 0 && OCarSelect::view_for(1) == 0 &&
+          OCarSelect::view_for(2) == 1 && OCarSelect::view_for(3) == 2);
     ocarselect.set_palette(car, 0);
     CHECK(car->pal_src == 0x42);
     ocarselect.set_palette(car, 3);
