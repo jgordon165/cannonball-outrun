@@ -146,6 +146,7 @@ struct engine_settings_t
     int player_car;         // Car Select: last choice (0 Ferrari, then the traffic vehicles)
     int player_car_colour;  // Car Select: last colour
     bool car_select_mirror; // Car Select: mirror the vehicles' turn frames (if they turn the wrong way)
+    bool car_performance;   // Enhancement: Car Select's vehicles have their own top speed and acceleration
     bool two_player;        // Enhancement: 2 player split screen (chosen on the attract screens), Arcade mode
     int split_layout;       // 2 player: 0 side by side, 1 one above the other
 };

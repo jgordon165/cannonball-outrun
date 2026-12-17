@@ -29,6 +29,7 @@ static const int INPUT_DELAY   = 10;
 static const int ROW_TITLE  = 10;
 static const int ROW_CAR    = 12;
 static const int ROW_COLOUR = 13;
+static const int ROW_PERF   = 14;
 static const int ROW_HELP1  = 15;
 static const int ROW_HELP2  = 16;
 static const int TEXT_WIDTH = 32;
@@ -128,6 +129,41 @@ void OCarSelect::build()
         if (found) list[count++] = v;
     }
     built = true;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Vehicle speeds
+// ------------------------------------------------------------------------------------------------
+
+OCarSelect::Performance OCarSelect::performance_of(uint8_t gfx)
+{
+    switch (gfx)
+    {
+        case 0:  return { 70, 50 };   // Semi truck (lorry)
+        case 1:  return { 80, 70 };   // Pickup truck
+        case 2:  return { 50, 50 };   // Beetle
+        default: return { 100, 100 }; // BMW, Corvette, Porsche
+    }
+}
+
+OCarSelect::Performance OCarSelect::performance() const
+{
+    if (!config.engine.car_performance || !custom() || car >= count) return { 100, 100 };
+    return performance_of(list[car].gfx);
+}
+
+int32_t OCarSelect::scale_speed(int32_t speed) const
+{
+    const Performance p = performance();
+    if (p.top >= 100) return speed;
+    return (int32_t) (((int64_t) speed * p.top) / 100);
+}
+
+int32_t OCarSelect::scale_rev_gain(int32_t gain) const
+{
+    const Performance p = performance();
+    if (gain <= 0 || p.accel >= p.top) return gain;
+    return (int32_t) (((int64_t) gain * p.accel) / p.top);
 }
 
 int OCarSelect::colours(int vehicle) const
@@ -635,6 +671,12 @@ void OCarSelect::draw_text()
     text_line(ROW_CAR, text, OHud::GREEN);
     std::snprintf(text, sizeof text, "COLOUR %d OF %d", colour + 1, colours(car));
     text_line(ROW_COLOUR, text, OHud::GREY);
+    const Performance p = config.engine.car_performance && car > 0 ? performance_of(list[car].gfx) : Performance{100, 100};
+    if (p.top < 100 || p.accel < 100)
+        std::snprintf(text, sizeof text, "SPEED -%d PCT  ACCEL -%d PCT", 100 - p.top, 100 - p.accel);
+    else
+        text[0] = 0;
+    text_line(ROW_PERF, text, OHud::GREY);
     text_line(ROW_HELP1, "STEER CAR - GEAR COLOUR", OHud::GREY);
     const int seconds = (TIMEOUT_TICKS - ticks) / 30;
     std::snprintf(text, sizeof text, "START TO RACE  %2d", seconds < 0 ? 0 : seconds);
@@ -643,6 +685,6 @@ void OCarSelect::draw_text()
 
 void OCarSelect::clear_text()
 {
-    const int rows[] = { ROW_TITLE, ROW_CAR, ROW_COLOUR, ROW_HELP1, ROW_HELP2 };
+    const int rows[] = { ROW_TITLE, ROW_CAR, ROW_COLOUR, ROW_PERF, ROW_HELP1, ROW_HELP2 };
     for (int row : rows) text_line(row, "", OHud::GREY);
 }

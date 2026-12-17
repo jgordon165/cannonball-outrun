@@ -275,6 +275,35 @@ int main(int, char**)
     ocarselect.reset();
     CHECK(!ocarselect.custom() && !ocarselect.selecting);
 
+    // Vehicle speeds: the semi truck (set 0) 70% top speed / 50% acceleration, the pickup (set 1) 80/70, the Beetle
+    // (set 2) 50/50, the rest as the Ferrari
+    CHECK(OCarSelect::performance_of(0).top == 70 && OCarSelect::performance_of(0).accel == 50);
+    CHECK(OCarSelect::performance_of(1).top == 80 && OCarSelect::performance_of(1).accel == 70);
+    CHECK(OCarSelect::performance_of(2).top == 50 && OCarSelect::performance_of(2).accel == 50);
+    for (int g = 3; g < 8; g++)
+        CHECK(OCarSelect::performance_of(g).top == 100 && OCarSelect::performance_of(g).accel == 100);
+    {
+        ocarselect.active = true;                         // racing in it
+        ocarselect.choose(1, 0);                          // set 1: the pickup
+        CHECK(ocarselect.custom());
+        config.engine.car_performance = false;            // off: as the Ferrari
+        CHECK(ocarselect.scale_speed(0x1000000) == 0x1000000 && ocarselect.scale_rev_gain(0x10000) == 0x10000);
+        config.engine.car_performance = true;
+        CHECK(ocarselect.scale_speed(0x1000000) == 0x1000000 * 80 / 100);
+        // Revs climb at 70/80 of the rate, so speed (scaled by 80%) gains at 70% of the Ferrari's
+        CHECK(ocarselect.scale_rev_gain(0x10000) == 0x10000 * 70 / 80);
+        CHECK(ocarselect.scale_rev_gain(-0x10000) == -0x10000);   // slowing and braking: unchanged
+        const int32_t gain = ocarselect.scale_rev_gain(0x80000);
+        const int64_t speed_gain = (int64_t) gain * 80 / 100;
+        CHECK(speed_gain >= (0x80000 * 70 / 100) - 1 && speed_gain <= (0x80000 * 70 / 100) + 1);
+        ocarselect.choose(2, 0);                          // set 3: unchanged
+        CHECK(ocarselect.scale_speed(0x1000000) == 0x1000000 && ocarselect.scale_rev_gain(0x10000) == 0x10000);
+        ocarselect.choose(0, 0);                          // the Ferrari: unchanged
+        CHECK(ocarselect.scale_speed(0x1000000) == 0x1000000);
+        config.engine.car_performance = false;
+        ocarselect.reset();
+    }
+
     std::printf(failures ? "car select: %d failures\n" : "car select: ok\n", failures);
     return failures ? 1 : 0;
 }
