@@ -1090,7 +1090,7 @@ void OFerrari::move()
             else if (d2 != accel_copy)
             {
                 if (accel_copy >= d2)
-                    rev_adjust_new = get_speed_inc_value(new_torque, d2);
+                    rev_adjust_new = ocarselect.scale_rev_gain(get_speed_inc_value(new_torque, d2)); // Car Select: vehicle speeds
                 else
                     rev_adjust_new = get_speed_dec_value(new_torque);
             }
@@ -1542,6 +1542,7 @@ void OFerrari::convert_revs_speed(int32_t new_torque, int32_t &d2)
     //std::cout << std::hex << "d2: " << (int)d2 << " new_torque: " << new_torque << " torque index: " << std::hex << (int) torque_index << std::endl;
     if (d2 < 0) d2 = 0;
     else if (d2 > max_speed) d2 = max_speed;
+    d2 = ocarselect.scale_speed(d2); // Car Select: the vehicle's top speed (vehicle speeds enhancement)
 }
 
 // Update road_pos, taking road_curve into account

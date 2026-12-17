@@ -97,6 +97,19 @@ public:
     int crash_view(int16_t ferrari_width) const;
     uint8_t vehicle_zoom() const { return car_zoom; }
 
+    // Vehicle speeds (config.engine.car_performance): the chosen vehicle's top speed and acceleration, as percentages
+    // of the Ferrari's. By traffic graphics set, in the ROM's order (Lorry, Pickup, Beetle, BMW, Corvette, Porsche):
+    // the semi truck 70/50, the pickup 80/70, the Beetle 50/50, the rest (and the Ferrari) 100/100.
+    struct Performance { int top, accel; };
+    static Performance performance_of(uint8_t gfx);
+    // What the player drives now: 100/100 unless the option is on and they're in a traffic vehicle
+    Performance performance() const;
+    // OFerrari::move's speed (car_increment units) from revs: scaled to the top speed
+    int32_t scale_speed(int32_t speed) const;
+    // OFerrari::move's rev gain while accelerating: speed is scaled by top, so revs climb at accel / top of the
+    // Ferrari's rate to gain speed at accel of its rate
+    int32_t scale_rev_gain(int32_t gain) const;
+
     // Choices, for tests and the HUD
     int vehicles() const { return count; }
     int colours(int vehicle) const;
