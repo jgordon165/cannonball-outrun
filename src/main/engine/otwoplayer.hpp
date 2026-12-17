@@ -108,6 +108,11 @@ public:
     void hiscore_tick();
     // The other player's car on this player's road (after the traffic, each tick of a race in a split game)
     void rival_tick();
+    // The start banner across the split screen, as a sprite is built: 0 not the banner (or no split), -1 not on this
+    // player's screen, 1 drawn across the screen columns left .. left + span (lo-res pixels). Side by side its left
+    // half fills player 1's screen and its right half player 2's: one banner over both; one above the other,
+    // each screen has both halves, edge to edge.
+    int banner_span(const oentry* sprite, int16_t& left, int16_t& span) const;
 
     // Player 2's sound chip, to mix in (NULL when it's not playing)
     SegaPCM* second_pcm() const;
@@ -136,6 +141,8 @@ public:
     void load(int player);
     // Player 1's game as it stands becomes player 2's too (tests)
     void clone();
+    // The start banner's halves, from the start line as set up (the race's split; tests)
+    void find_banner();
 
 private:
     // 1 or 2, highlighted on the attract screens
@@ -184,8 +191,17 @@ private:
 
     // config.tick_fps before the split (the split runs at 30), 0 for none
     int saved_tick_fps;
-    // Player 2's start: on the right-hand road (when the road's width isn't known yet, this far right)
-    static const int16_t START_OFFSET = 0xB0;
+
+    // The start banner's two halves: their jump table entries (OLevelObjs::init_startline_sprites' 46 and 47) and
+    // frames, left half first, while the race's start line is set up
+    bool banner_on;
+    uint8_t banner_entry[2];
+    uint32_t banner_addr[2];
+    // The start line: player 1 this far left of the middle, player 2 this far right (car_x_pos), and the start
+    // line's traffic this much further down the road (12 lengths of road: road_pos units)
+    static const int16_t START_SPREAD = 0x50;
+    static const int64_t START_TRAFFIC_PUSH = (int64_t) 12 << 16;
+    void start_place(int16_t x);
     static bool on_road();
 
     void begin_split(bool race);

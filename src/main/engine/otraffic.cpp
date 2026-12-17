@@ -954,3 +954,19 @@ void OTraffic::tick_rival(const Rival& r)
     osprites.map_palette(sprite);
     osprites.do_spr_order_shadows(sprite);
 }
+
+void OTraffic::push_start_traffic(int64_t distance)
+{
+    // Depth falls by e for every CAR_BASE_INC * 2048 of road (see rival_depth)
+    const double factor = std::exp(-(double) distance / (0x12F * 2048.0));
+    for (uint8_t i = OSprites::SPRITE_TRAFF1; i <= OSprites::SPRITE_TRAFF8; i++)
+    {
+        oentry* t = &osprites.jump_table[i];
+        if ((t->control & OSprites::ENABLE) && t->function_holder == TRAFFIC_INIT)
+        {
+            uint32_t z = (uint32_t) ((double) t->z * factor);
+            if (z < 0x10000) z = 0x10000; // no further than the horizon
+            t->z = z;
+        }
+    }
+}

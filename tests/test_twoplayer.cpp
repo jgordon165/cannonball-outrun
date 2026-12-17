@@ -3,6 +3,7 @@
 // side, stacked, hi-res halved), both scores into the Best OutRunners table, the winner, the 1 or 2 player choice
 // with its credits, the other player's car on the road (depth, side, running into it) and player 2's sound
 // filter. Runs big-endian too.
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -22,6 +23,7 @@
 #include "engine/oinitengine.hpp"
 #include "engine/osprites.hpp"
 #include "engine/otraffic.hpp"
+#include "trackloader.hpp"
 #include "engine/audio/osoundint.hpp"
 
 int    cannonball::state       = cannonball::STATE_BOOT;
@@ -459,6 +461,26 @@ int main(int, char**)
         CHECK(otraffic.collision_traffic == 0);
         otraffic.hide_rival();
         outrun.game_state = GS_INIT;
+
+        // The start line's traffic (waiting on the right-hand road, where player 2 starts) further down the road,
+        // spaced as before
+        osprites.init();
+        otraffic.init_stage1_traffic();
+        uint32_t before[8];
+        for (int i = 0; i < 8; i++) before[i] = osprites.jump_table[OSprites::SPRITE_TRAFF1 + i].z;
+        otraffic.push_start_traffic((int64_t) 12 << 16);
+        const double factor = std::exp(-(double) (12 << 16) / (0x12F * 2048.0));
+        int moved = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            const oentry& t = osprites.jump_table[OSprites::SPRITE_TRAFF1 + i];
+            if (!(t.control & OSprites::ENABLE)) continue;
+            moved++;
+            CHECK(t.z < before[i]);
+            const double want = before[i] * factor;
+            CHECK(t.z >= 0x10000 && (t.z >= want - 2 || t.z == 0x10000) && t.z <= want + 2 + 0x10000);
+        }
+        CHECK(moved >= 2);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -476,6 +498,47 @@ int main(int, char**)
         CHECK(!OSoundInt::is_effect(sound::COIN_IN));
         CHECK(!OSoundInt::is_effect(sound::PCM_WAVE));
         CHECK(otwoplayer.second_pcm() == NULL);               // nothing to mix with one game
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // The start banner across the split screen
+    // ---------------------------------------------------------------------------------------------
+    {
+        trackloader.display_start_line = true;
+        osprites.init();
+        oentry& h46 = osprites.jump_table[46];
+        oentry& h47 = osprites.jump_table[47];
+        h46.control = h47.control = OSprites::ENABLE;
+        h46.addr = 0x2000; h46.x = 40;   // the right half
+        h47.addr = 0x3000; h47.x = -40;  // the left half
+        otwoplayer.find_banner();
+        otwoplayer.clone();                                          // both players' games have the start line
+        int16_t left = -1, span = -1;
+        CHECK(otwoplayer.banner_span(&h47, left, span) == 0);     // no split: as the game draws it
+
+        const int16_t w = (int16_t) config.s16_width;
+        otwoplayer.split = true;
+        config.engine.split_layout = Video::SPLIT_SIDE;
+        otwoplayer.load(0);                                          // player 1's screen: the left half, all of it
+        CHECK(otwoplayer.banner_span(&h47, left, span) == 1 && left == 0 && span == w);
+        CHECK(otwoplayer.banner_span(&h46, left, span) == -1);
+        otwoplayer.load(1);                                          // player 2's: the right half
+        CHECK(otwoplayer.banner_span(&h46, left, span) == 1 && left == 0 && span == w);
+        CHECK(otwoplayer.banner_span(&h47, left, span) == -1);
+
+        config.engine.split_layout = Video::SPLIT_STACKED;           // each screen: both halves, edge to edge
+        CHECK(otwoplayer.banner_span(&h47, left, span) == 1 && left == 0 && span == w / 2);
+        CHECK(otwoplayer.banner_span(&h46, left, span) == 1 && left == w / 2 && span == w - w / 2);
+
+        // Other scenery in those entries later on, and other entries: as the game draws them
+        oentry other = h46;
+        CHECK(otwoplayer.banner_span(&osprites.jump_table[45], left, span) == 0);
+        h46.addr = 0x4444;
+        CHECK(otwoplayer.banner_span(&h46, left, span) == 0);
+        (void) other;
+        otwoplayer.load(0);
+        otwoplayer.split = false;
+        config.engine.split_layout = Video::SPLIT_SIDE;
     }
 
     otwoplayer.stop();
