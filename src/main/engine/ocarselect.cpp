@@ -303,12 +303,10 @@ int16_t OCarSelect::set_frame(oentry* sprite, int turn, bool uphill, uint32_t fe
     if (!custom()) return 0;
     fit();
 
-    if (turn < 0) turn = 0;
-    if (turn > 2) turn = 2;
-    level = turn;
+    level = view_for(turn);
     const bool ferrari_mirrored = (sprite->control & OSprites::HFLIP) != 0;
 
-    const int frame = 1 + turn;
+    const int frame = 1 + level;
     sprite->addr = frame_addr(frame, uphill);
     sprite->zoom = car_zoom;
     // Traffic frames face right unmirrored, as the Ferrari's do; config.xml's
@@ -331,6 +329,14 @@ int16_t OCarSelect::set_frame(oentry* sprite, int turn, bool uphill, uint32_t fe
         return (int16_t) (scaled + to_centre);
     }
     return to_centre;
+}
+
+int OCarSelect::view_for(int turn)
+{
+    static const int VIEW[4] = { 0, 0, 1, 2 };
+    if (turn < 0) turn = 0;
+    if (turn > 3) turn = 3;
+    return VIEW[turn];
 }
 
 void OCarSelect::set_palette(oentry* sprite, int wheel)

@@ -485,9 +485,10 @@ void OFerrari::setup_ferrari_sprite()
 
         if (ocrash.skid_counter >= 0) x_off = -x_off;
 
-        // Car Select: sliding sideways, turned as the Ferrari's skid frame is (4 skid frames to the vehicle's 2 turns)
+        // Car Select: sliding sideways, turned as the Ferrari's skid frame is (its 4 skid frames: the slightest as a
+        // part turn, then a full turn, the hardest two as a hard skid)
         if (ocarselect.custom())
-            x_off = ocarselect.set_frame(spr_ferrari, frame >= 16 ? 2 : 1, y < 0x12, spr_ferrari->addr, x_off);
+            x_off = ocarselect.set_frame(spr_ferrari, frame >= 16 ? 3 : frame >= 8 ? 2 : 1, y < 0x12, spr_ferrari->addr, x_off);
     }
 
     spr_ferrari->x += x_off;
