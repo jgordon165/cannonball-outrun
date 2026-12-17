@@ -83,6 +83,12 @@ public:
     int view() const { return level; }
     // The centre of a Ferrari frame's body relative to its x, as measured (false if it couldn't be)
     bool ferrari_centre(uint32_t frame, bool mirrored, int16_t& centre);
+    // The same, with the width of its body (its opaque pixels) at full size
+    bool ferrari_body(uint32_t frame, bool mirrored, int16_t& centre, int16_t& width);
+    // In a crash: the vehicle's view (0 straight, 1 turned, 2 rightmost) whose width against its straight view's
+    // is nearest a Ferrari frame's body width against the straight Ferrari's (the wider, the more of its side
+    // shows); -1 if the frames couldn't be measured
+    int crash_view(int16_t ferrari_width) const;
     uint8_t vehicle_zoom() const { return car_zoom; }
 
     // Choices, for tests and the HUD
@@ -113,6 +119,9 @@ private:
     // The Ferrari's sideways shift as it turns, scaled to this vehicle: its straight frame's visible width over the
     // Ferrari's (1/1 when they couldn't be measured)
     int slide_num, slide_den;
+    // The vehicle's views' body widths at its size (index: view), measured with the slide scale
+    int16_t view_width[3];
+    bool views_measured;
     bool fitted;
     int fitted_car;
     int16_t centre[4][2][2]; // [frame][uphill][mirrored]: x to add to centre its opaque pixels
@@ -128,8 +137,10 @@ private:
         bool mirrored;
         bool measured;
         int16_t centre;
+        int16_t width;
     };
-    static const int FERRARI_FRAMES = 96; // every turn, incline and wheel frame, both ways round
+    // Every turn, incline and wheel frame both ways round, and the crash's frames
+    static const int FERRARI_FRAMES = 192;
     FerrariFrame ferrari_frames[FERRARI_FRAMES];
     int ferrari_count;
 
@@ -144,6 +155,14 @@ private:
         int spin;
         int kind;    // the crash sequence playing (Sequence)
         bool vflip;  // drawn upside down
+        // Following the Ferrari's crash frame: the vehicle's body moved to where that frame's body is (x_off at full
+        // size, scaled by the crash's zoom base_zoom), from the x the game gave the sprite (x_base; x_out is the
+        // x it was left at, so the offset is never added twice)
+        bool follow;
+        int16_t x_off;
+        uint8_t base_zoom;
+        bool x_set;
+        int16_t x_base, x_out;
     };
     Track player, crash;
 

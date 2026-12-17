@@ -5,6 +5,7 @@
 ***************************************************************************/
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "engine/ocarselect.hpp"
@@ -235,6 +236,7 @@ void OCarSelect::fit()
 
     // The slide scale: the vehicle's straight frame against the Ferrari's straight, level frame
     slide_num = slide_den = 1;
+    views_measured = false;
     oentry e;
     std::memset(&e, 0, sizeof(e));
     e.draw_props = oentry::BOTTOM;
@@ -247,6 +249,34 @@ void OCarSelect::fit()
     if (!osprites.measure(e, vl, vr)) return;
     slide_num = vr - vl + 1;
     slide_den = fr - fl + 1;
+
+    // Each view's width, for following the Ferrari's crash frames
+    view_width[0] = (int16_t) slide_num;
+    for (int v = 1; v < 3; v++)
+    {
+        e.addr = frame_addr(1 + v, false);
+        if (!osprites.measure(e, vl, vr)) return;
+        view_width[v] = (int16_t) (vr - vl + 1);
+    }
+    views_measured = true;
+}
+
+int OCarSelect::crash_view(int16_t ferrari_width) const
+{
+    if (!views_measured || slide_den <= 0 || view_width[0] <= 0) return -1;
+    // Compare width / straight width, in whole numbers: ferrari_width / slide_den against view_width[v] / view_width[0]
+    int best = 0;
+    long best_diff = -1;
+    for (int v = 0; v < 3; v++)
+    {
+        const long diff = std::labs((long) ferrari_width * view_width[0] - (long) view_width[v] * slide_den);
+        if (best_diff < 0 || diff < best_diff)
+        {
+            best = v;
+            best_diff = diff;
+        }
+    }
+    return best;
 }
 
 // x to add so a frame's opaque pixels sit centred on the sprite's x (the Ferrari's frames are offset by their own
@@ -277,10 +307,17 @@ uint8_t OCarSelect::zoom(uint8_t base) const
 
 bool OCarSelect::ferrari_centre(uint32_t frame, bool mirrored, int16_t& centre)
 {
+    int16_t width;
+    return ferrari_body(frame, mirrored, centre, width);
+}
+
+bool OCarSelect::ferrari_body(uint32_t frame, bool mirrored, int16_t& centre, int16_t& width)
+{
     for (int i = 0; i < ferrari_count; i++)
         if (ferrari_frames[i].addr == frame && ferrari_frames[i].mirrored == mirrored)
         {
             centre = ferrari_frames[i].centre;
+            width  = ferrari_frames[i].width;
             return ferrari_frames[i].measured;
         }
 
@@ -293,8 +330,9 @@ bool OCarSelect::ferrari_centre(uint32_t frame, bool mirrored, int16_t& centre)
     int16_t left = 0, right = 0;
     const bool measured = osprites.measure(e, left, right);
     centre = measured ? (int16_t) ((left + right) / 2) : 0;
+    width  = measured ? (int16_t) (right - left + 1) : 0;
     if (ferrari_count < FERRARI_FRAMES)
-        ferrari_frames[ferrari_count++] = { frame, mirrored, measured, centre };
+        ferrari_frames[ferrari_count++] = { frame, mirrored, measured, centre, width };
     return measured;
 }
 
@@ -387,6 +425,7 @@ bool OCarSelect::vflip(const oentry* sprite) const
 // to the vehicle's size.
 void OCarSelect::swap(oentry* sprite, Track& track, bool crashing)
 {
+    fit(); // the vehicle's size and views measured (a crash can come before it's drawn driving)
     bool remap = false;
     const int kind = sequence_for(crashing);
     const bool new_kind = kind != track.kind;
@@ -396,6 +435,9 @@ void OCarSelect::swap(oentry* sprite, Track& track, bool crashing)
         track.spin = 0;
     }
 
+    if (kind == SEQ_NONE)
+        track.x_set = false; // the game places the car itself again
+
     if (new_kind || sprite->addr != track.addr)
     {
         int frame = 1;
@@ -403,9 +445,11 @@ void OCarSelect::swap(oentry* sprite, Track& track, bool crashing)
         bool upside_down = false;
         int count = 0;
         const Pose* poses = sequence_poses(kind, count);
+        track.follow = false;
         if (poses)
         {
             // A new frame from the crash code: the next pose
+            const uint32_t ferrari_frame = sprite->addr;
             if (sprite->addr != track.addr && sprite->addr != track.last_foreign)
             {
                 track.last_foreign = sprite->addr;
@@ -416,6 +460,24 @@ void OCarSelect::swap(oentry* sprite, Track& track, bool crashing)
             upside_down = poses[track.spin].upside_down;
             if (poses[track.spin].toward)
                 mirror = ocrash.flips_mirrored() != config.engine.car_select_mirror;
+
+            // Following the Ferrari's own crash frame (when it can be measured): the view as wide for the vehicle
+            // as the frame is for the Ferrari, facing as it faces, the body where its body is. The tumble's turns
+            // over (upside down, upright) stay the sequence's.
+            const bool ferrari_mirrored = (sprite->control & OSprites::HFLIP) != 0;
+            int16_t fc = 0, fw = 0;
+            if (ferrari_frame != track.addr && ferrari_body(ferrari_frame, ferrari_mirrored, fc, fw))
+            {
+                const int view = crash_view(fw);
+                if (view >= 0)
+                {
+                    frame  = 1 + view;
+                    mirror = ferrari_mirrored != config.engine.car_select_mirror;
+                    const int scaled = (fc * slide_num + (fc >= 0 ? slide_den / 2 : -(slide_den / 2))) / slide_den;
+                    track.x_off  = (int16_t) (scaled + centre_of(frame, false, mirror, frame_addr(frame, false)));
+                    track.follow = true;
+                }
+            }
         }
         sprite->addr = frame_addr(frame, false);
         if (mirror) sprite->control |= OSprites::HFLIP;
@@ -426,8 +488,20 @@ void OCarSelect::swap(oentry* sprite, Track& track, bool crashing)
     }
     if (sprite->zoom != track.zoom)
     {
+        track.base_zoom = sprite->zoom > 0x7F ? 0x7F : sprite->zoom;
         sprite->zoom = zoom(sprite->zoom);
         track.zoom = sprite->zoom;
+    }
+
+    // The body where the Ferrari frame's is, at the crash's zoom, from the x the game gave the sprite
+    if (kind != SEQ_NONE)
+    {
+        const int16_t base = (track.x_set && sprite->x == track.x_out) ? track.x_base : sprite->x;
+        const int16_t off  = track.follow ? (int16_t) (track.x_off * track.base_zoom / 0x7F) : 0;
+        sprite->x = base + off;
+        track.x_base = base;
+        track.x_out  = sprite->x;
+        track.x_set  = true;
     }
     if (sprite->pal_src != track.pal)
     {
