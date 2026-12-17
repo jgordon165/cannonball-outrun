@@ -81,6 +81,7 @@ OCarSelect::OCarSelect()
     active = selecting = built = false;
     count = 1;
     car = colour = 0;
+    steer_frac = 0;
     ticks = 0;
     std::memset(&player, 0, sizeof(player));
     std::memset(&crash, 0, sizeof(crash));
@@ -139,31 +140,42 @@ OCarSelect::Performance OCarSelect::performance_of(uint8_t gfx)
 {
     switch (gfx)
     {
-        case 0:  return { 70, 50 };   // Semi truck (lorry)
-        case 1:  return { 80, 70 };   // Pickup truck
-        case 2:  return { 50, 50 };   // Beetle
-        default: return { 100, 100 }; // BMW, Corvette, Porsche
+        case 0:  return { 70, 50, 100 };   // Semi truck (lorry)
+        case 1:  return { 80, 70, 100 };   // Pickup truck
+        case 2:  return { 50, 50, 100 };   // Beetle
+        case 4:  return { 101, 101, 98 };  // Corvette
+        case 5:  return { 99, 100, 102 };  // Porsche
+        default: return { 100, 100, 100 }; // BMW
     }
 }
 
 OCarSelect::Performance OCarSelect::performance() const
 {
-    if (!config.engine.car_performance || !custom() || car >= count) return { 100, 100 };
+    if (!config.engine.car_performance || !custom() || car >= count) return { 100, 100, 100 };
     return performance_of(list[car].gfx);
 }
 
 int32_t OCarSelect::scale_speed(int32_t speed) const
 {
     const Performance p = performance();
-    if (p.top >= 100) return speed;
+    if (p.top == 100) return speed;
     return (int32_t) (((int64_t) speed * p.top) / 100);
 }
 
 int32_t OCarSelect::scale_rev_gain(int32_t gain) const
 {
     const Performance p = performance();
-    if (gain <= 0 || p.accel >= p.top) return gain;
+    if (gain <= 0 || p.accel == p.top) return gain;
     return (int32_t) (((int64_t) gain * p.accel) / p.top);
+}
+
+int16_t OCarSelect::scale_steering(int16_t move)
+{
+    const Performance p = performance();
+    if (p.steer == 100) { steer_frac = 0; return move; }
+    const int32_t total = (int32_t) move * p.steer + steer_frac;
+    steer_frac = total % 100;
+    return (int16_t) (total / 100);
 }
 
 int OCarSelect::colours(int vehicle) const
@@ -180,6 +192,7 @@ void OCarSelect::choose(int vehicle, int c)
     if (c < 0 || c >= colours(vehicle)) c = 0;
     car = vehicle;
     colour = c;
+    steer_frac = 0;
     config.engine.player_car = car;
     config.engine.player_car_colour = colour;
     if (car == 0) apply_ferrari_colour();
@@ -671,11 +684,17 @@ void OCarSelect::draw_text()
     text_line(ROW_CAR, text, OHud::GREEN);
     std::snprintf(text, sizeof text, "COLOUR %d OF %d", colour + 1, colours(car));
     text_line(ROW_COLOUR, text, OHud::GREY);
-    const Performance p = config.engine.car_performance && car > 0 ? performance_of(list[car].gfx) : Performance{100, 100};
-    if (p.top < 100 || p.accel < 100)
-        std::snprintf(text, sizeof text, "SPEED -%d PCT  ACCEL -%d PCT", 100 - p.top, 100 - p.accel);
-    else
-        text[0] = 0;
+    const Performance p = config.engine.car_performance && car > 0 ? performance_of(list[car].gfx)
+                                                                   : Performance{100, 100, 100};
+    // Against the Ferrari (100), e.g. "SPEED 101 ACCEL 101 STEER 98 PCT" (no '+' in the arcade font)
+    // ("PCT" left off if it wouldn't fit the line)
+    char stats[48] = "";
+    if (p.top != 100 || p.accel != 100 || p.steer != 100)
+    {
+        std::snprintf(stats, sizeof stats, "SPEED %d ACCEL %d STEER %d PCT", p.top, p.accel, p.steer);
+        if (std::strlen(stats) > TEXT_WIDTH) stats[std::strlen(stats) - 4] = 0;
+    }
+    std::snprintf(text, sizeof text, "%.32s", stats);
     text_line(ROW_PERF, text, OHud::GREY);
     text_line(ROW_HELP1, "STEER CAR - GEAR COLOUR", OHud::GREY);
     const int seconds = (TIMEOUT_TICKS - ticks) / 30;

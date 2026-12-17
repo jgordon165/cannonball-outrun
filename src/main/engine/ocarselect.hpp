@@ -97,18 +97,23 @@ public:
     int crash_view(int16_t ferrari_width) const;
     uint8_t vehicle_zoom() const { return car_zoom; }
 
-    // Vehicle speeds (config.engine.car_performance): the chosen vehicle's top speed and acceleration, as percentages
-    // of the Ferrari's. By traffic graphics set, in the ROM's order (Lorry, Pickup, Beetle, BMW, Corvette, Porsche):
-    // the semi truck 70/50, the pickup 80/70, the Beetle 50/50, the rest (and the Ferrari) 100/100.
-    struct Performance { int top, accel; };
+    // Vehicle speeds (config.engine.car_performance): the chosen vehicle's top speed, acceleration and steering, as
+    // percentages of the Ferrari's. By traffic graphics set, in the ROM's order (Lorry, Pickup, Beetle, BMW,
+    // Corvette, Porsche): the semi truck 70/50/100, the pickup 80/70/100, the Beetle 50/50/100, the Corvette
+    // 101/101/98, the Porsche 99/100/102, the BMW (and the Ferrari) 100/100/100.
+    struct Performance { int top, accel, steer; };
     static Performance performance_of(uint8_t gfx);
-    // What the player drives now: 100/100 unless the option is on and they're in a traffic vehicle
+    // What the player drives now: 100/100/100 unless the option is on and they're in a traffic vehicle
     Performance performance() const;
-    // OFerrari::move's speed (car_increment units) from revs: scaled to the top speed
+    // OFerrari::move's speed (car_increment units) from revs: scaled to the top speed (after the Ferrari's own
+    // limit, so a top speed over 100 goes past it)
     int32_t scale_speed(int32_t speed) const;
     // OFerrari::move's rev gain while accelerating: speed is scaled by top, so revs climb at accel / top of the
     // Ferrari's rate to gain speed at accel of its rate
     int32_t scale_rev_gain(int32_t gain) const;
+    // OFerrari's sideways movement this tick from steering: scaled by steer, the fractions carried to the next tick
+    // (moves are a few units a tick, so 2% would otherwise round away)
+    int16_t scale_steering(int16_t move);
 
     // Choices, for tests and the HUD
     int vehicles() const { return count; }
@@ -131,6 +136,7 @@ private:
     bool built;
 
     int car, colour;
+    int32_t steer_frac; // scale_steering's remainder (hundredths of a unit)
     int ticks;
 
     // Size (the traffic code's alongside size) and centring (measured with the sprite renderer) for the current vehicle

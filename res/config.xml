@@ -328,7 +328,7 @@
     <player_car_colour>0</player_car_colour>
     <!-- 1 = mirror the vehicles' turning frames, if they turn the wrong way -->
     <car_select_mirror>0</car_select_mirror>
-    <!-- Car Select: the vehicles' own top speed and acceleration (semi truck, pickup, Beetle slower) -->
+    <!-- Car Select: the vehicles' own top speed, acceleration and steering -->
     <car_performance>0</car_performance>
 
     <!-- Enhancement: 2 Player Mode (Arcade mode). The attract screens offer 1 PLAYER or
