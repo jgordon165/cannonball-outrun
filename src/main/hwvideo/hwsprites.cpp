@@ -241,6 +241,13 @@ void hwsprites::render(const uint8_t priority)
         if (vzoom < 0x40) vzoom = 0x40;
         if (hzoom < 0x40) hzoom = 0x40;
 
+        // Cannonball's extension: zoom steps 8 times larger, so smaller than the hardware's quarter
+        if (ramBuff[data+4] & EXTENDED_ZOOM)
+        {
+            hzoom <<= 3;
+            vzoom <<= 3;
+        }
+
         // loop from top to bottom
         ytarget = top + ydelta * height;
 

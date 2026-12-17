@@ -929,10 +929,8 @@ void OTraffic::tick_rival(const Rival& r)
     sprite->zoom = (uint8_t) (zoom < 1 ? 1 : zoom > 0xFF ? 0xFF : zoom);
     if (r.ferrari)
     {
-        // The Ferrari has its largest size only: the hardware shrinks it, to a quarter at most. Further off it stays
-        // at a quarter, still in sight all the way to the horizon (as traffic is), only larger than it would be
-        if (sprite->zoom < RIVAL_MIN_ZOOM)
-            sprite->zoom = RIVAL_MIN_ZOOM;
+        // The Ferrari has its largest size only: the sprite renderer shrinks it, smaller and smaller as it goes away,
+        // until it's gone at the horizon (as traffic is)
         sprite->control |= OSprites::FULL_FRAME;
     }
     else

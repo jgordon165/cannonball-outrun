@@ -63,8 +63,8 @@ public:
         bool ferrari;        // the Ferrari (its frames have only their largest size), not a Car Select vehicle
     };
     void tick_rival(const Rival& r);
-    // Smallest the other player's Ferrari is drawn (the hardware shrinks its one size to a quarter at most: further
-    // off, it's drawn this size, to the horizon)
+    // Below this zoom the other player's Ferrari is shrunk past the arcade hardware's quarter (hwsprites'
+    // EXTENDED_ZOOM), on to the horizon
     static const uint8_t RIVAL_MIN_ZOOM = 0x20;
     // The last tick_rival's new collision: 0 none, -1 the other car was on this player's left, 1 on the right
     int8_t rival_hit;

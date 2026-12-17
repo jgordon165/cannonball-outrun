@@ -19,6 +19,11 @@ public:
     // Draws one sprite entry (7 words, as OSprites builds them) alone at every priority, leaving sprite RAM as it was
     void render_single(const uint16_t entry[7]);
 
+    // Word 4, bit 11 (unused by the arcade's sprite hardware and never set by the game): the zoom steps (h and v)
+    // are 8 times what's stored, so a sprite can shrink past the hardware's quarter (the 2 player mode's other
+    // player's Ferrari, which has only its largest size, shrinking towards the horizon)
+    static const uint16_t EXTENDED_ZOOM = 0x0800;
+
     // What a game in progress holds here (sprite RAM and clipping), for the 2 player mode
     struct State
     {
