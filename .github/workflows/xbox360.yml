@@ -3,7 +3,8 @@ name: Xbox 360 build
 #   big-endian   the engine's ROM-free tests on the PC and as big-endian PowerPC under qemu (the console's byte
 #                order), which must print the same hashes; the frontend's controller mapping and audio queue
 #   xex          xsdk and its toolchain (cached), then default.xex, packaged and uploaded as an artifact. It holds
-#                no ROM data: players add their own ROM files on the console.
+#                no ROM data: players add their own ROM files on the console. Then the GPU renderer's shaders as
+#                xost compiles them, run on its Xenos simulator against OpenGL (tests/xenos_sim_check.py).
 #   rom-parity   only when OUTRUN_ROMS_REPO is set (see xbox360-release.yml): the whole game, headless, with your
 #                ROM set, on both byte orders; frames and sound must match
 on:
@@ -31,6 +32,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build g++-powerpc-linux-gnu qemu-user-static
+          # OpenGL (Mesa's llvmpipe) for the GPU renderer's parity test
+          sudo apt-get install -y libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri
       - name: Build the engine and its tests for the PC and for big-endian PowerPC
         run: |
           cmake -S tests -B build/le -G Ninja
@@ -76,6 +79,13 @@ jobs:
         run: python3 scripts/setup_xsdk.py --jobs 4
       - name: Build and package default.xex
         run: python3 scripts/build_xbox360.py --package --version "0.0.${{ github.run_number }}.0" --jobs 4
+      - name: The GPU renderer's shaders as xost compiles them, on its Xenos simulator, against OpenGL's
+        run: |
+          sudo apt-get install -y libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy
+          cmake -S tests -B build/gpu -G Ninja && cmake --build build/gpu --target test_gpu_parity
+          LIBGL_ALWAYS_SOFTWARE=1 GPU_PROBE=build/gpu/probe.bin build/gpu/test_gpu_parity 6
+          python3 tests/xenos_sim_check.py build/gpu/probe.bin --xsdk extern/xsdk
+          rm -f build/gpu/probe.bin
       - uses: actions/upload-artifact@v4
         with:
           name: cannonball-xbox360

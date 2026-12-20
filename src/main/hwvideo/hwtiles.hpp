@@ -44,6 +44,9 @@ public:
     void load(const State& s);
 
 private:
+    friend struct GpuAccess; // the GPU renderer reads the layers' state (gpu/gpu.cpp)
+    uint32_t version;        // a count of the tile ROM's changes (init, patch_tiles, restore_tiles)
+
     int16_t x_clamp;
     
     // S16 Width, ignoring widescreen related scaling.

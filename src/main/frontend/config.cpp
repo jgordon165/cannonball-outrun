@@ -108,6 +108,7 @@ void Config::load()
     video.fps_count  = pt_config.get("video.fps_counter",        0); // FPS Counter
     video.widescreen = pt_config.get("video.widescreen",         1); // Enable Widescreen Mode
     video.hires      = pt_config.get("video.hires",              0); // Hi-Resolution Mode
+    video.gpu        = pt_config.get("video.gpu",                0); // GPU Renderer
     video.filtering  = pt_config.get("video.filtering",          0); // Open GL Filtering Mode
     video.vsync      = pt_config.get("video.vsync",              1); // Use V-Sync where available (e.g. Open GL)
     video.shadow     = pt_config.get("video.shadow",             0); // Shadow Settings
@@ -274,6 +275,7 @@ bool Config::save()
     pt_config.put("video.fps",                video.fps);
     pt_config.put("video.widescreen",         video.widescreen);
     pt_config.put("video.hires",              video.hires);
+    pt_config.put("video.gpu",                video.gpu);
 
     pt_config.put("sound.enable",             sound.enabled);
     pt_config.put("sound.advertise",          sound.advertise);

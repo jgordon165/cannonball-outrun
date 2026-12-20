@@ -70,6 +70,7 @@ struct video_settings_t
     int fps;
     int fps_count;
     int hires;
+    int gpu;        // Enhancement: the GPU renderer, where the frontend has one (gpu/gpu.hpp)
     int filtering;
     int vsync;
     int shadow;

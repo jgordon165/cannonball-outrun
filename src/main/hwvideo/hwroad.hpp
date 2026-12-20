@@ -30,6 +30,7 @@ public:
     void load(const State& s);
   
 private:
+    friend struct GpuAccess; // the GPU renderer reads the road's state (gpu/gpu.cpp)
     uint8_t road_control;
     uint16_t color_offset1;
     uint16_t color_offset2;

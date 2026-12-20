@@ -24,6 +24,7 @@
 
 #include "frontend/cabdiag.hpp"
 #include "frontend/ttrial.hpp"
+#include "gpu/gpu.hpp"
 
 // Logo Y Position
 const static int16_t LOGO_Y = -60;
@@ -155,6 +156,9 @@ void Menu::populate_for_pc()
     menu_enhancements.push_back(ENTRY_CARPERF);
     menu_enhancements.push_back(ENTRY_TWOPLAYER);
     menu_enhancements.push_back(ENTRY_SPLIT);
+    // Where the frontend has a GPU renderer (the Xbox 360)
+    if (gpu::recorder.has_backend())
+        menu_enhancements.push_back(ENTRY_GPU);
     menu_enhancements.push_back(ENTRY_BACK);
 }
 
@@ -791,6 +795,7 @@ void Menu::tick_menu()
             else if (SELECTED(ENTRY_CARSELECT))         config.engine.car_select = !config.engine.car_select;
             else if (SELECTED(ENTRY_CARPERF))           config.engine.car_performance = !config.engine.car_performance;
             else if (SELECTED(ENTRY_TWOPLAYER))         config.engine.two_player = !config.engine.two_player;
+            else if (SELECTED(ENTRY_GPU))               config.video.gpu = !config.video.gpu;
             else if (SELECTED(ENTRY_SPLIT))             config.engine.split_layout ^= 1;
             else if (SELECTED(ENTRY_BACK))              menu_back();
         }
@@ -952,6 +957,7 @@ void Menu::refresh_menu()
             else if (SELECTED(ENTRY_CARSELECT))     set_menu_text(ENTRY_CARSELECT, config.engine.car_select ? "ON" : "OFF");
             else if (SELECTED(ENTRY_CARPERF))       set_menu_text(ENTRY_CARPERF, config.engine.car_performance ? "ON" : "OFF");
             else if (SELECTED(ENTRY_TWOPLAYER))     set_menu_text(ENTRY_TWOPLAYER, config.engine.two_player ? "ON" : "OFF");
+            else if (SELECTED(ENTRY_GPU))           set_menu_text(ENTRY_GPU, config.video.gpu ? "ON" : "OFF");
             else if (SELECTED(ENTRY_SPLIT))         set_menu_text(ENTRY_SPLIT, config.engine.split_layout ? "ABOVE BELOW" : "SIDE BY SIDE");
         }
         else if (menu_selected == &menu_handling)

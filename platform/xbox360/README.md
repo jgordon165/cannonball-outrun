@@ -12,6 +12,7 @@ This is also the dry run for a later Sega Saturn port: the same SDL-free engine,
 | --- | --- | --- |
 | Main loop | `main.cpp` | one engine frame per vblank, the Guide, the error screen, QUIT to `dashboard.txt` |
 | Display | `video_xenos.c`, `shaders/blit.*` | the engine's screen as one textured quad at the arcade monitor's shape, centred on 720p |
+| GPU renderer | `gpu_xenos.cpp`, `shaders/gpu_*` | with Enhancements > GPU RENDERER on, the arcade screen drawn by the GPU (`src/main/gpu/`) |
 | Controls | `pad_map.h` | controllers 1 and 2 (`XamInputGetState`) to the engine's `input` and `input2`, in SDL GameController numbering |
 | Sound | `audio_queue.h` | the engine's 48 kHz stereo to xsdk's audio driver, paced against the display's clock |
 | Settings | `config.xml` | `res/config.xml` with the console's defaults (full screen) |
@@ -57,6 +58,12 @@ chips ym 154bee96772d8e2b pcm 432563788286a377
 driver 5fa1d8354110f14a (384000 samples)
 parity 85e0d650003e16e7
 ```
+
+`tests/test_gpu_parity.cpp` checks the GPU renderer against the software renderer: random ROMs and random layer
+state, every screen mode and both split layouts, several frames running, drawn both ways and compared pixel for
+pixel (palette indices and colours), the GPU being OpenGL (Mesa's llvmpipe will do) running `shaders/gpu_*` as
+written. `tests/xenos_sim_check.py` then runs the same shaders as xost compiles them for the console, on its Xenos
+simulator, against OpenGL's output for each draw (with `GPU_PROBE=file test_gpu_parity 6` writing what it reads).
 
 The same tests run under AddressSanitizer and UBSan on the PC. With a ROM set, `tests/cbrun.cpp` runs the whole
 game headless (coin, start, a race, 3,600 frames) and hashes every 100th frame and all the sound; CI's
@@ -110,6 +117,14 @@ Start begins; player 2's Start picks 2 players. The two races share the screen, 
 (2 PLAYER SCREENS), each at the arcade's resolution (hi-res is halved for it). The second controller is only read
 with the mode on, and while it's unplugged only once a second.
 
+**GPU Renderer** (Settings > Engine > Enhancements > GPU RENDERER, or `<gpu>1</gpu>` under `<video>`): the GPU
+draws the arcade screen in place of the software renderer, the same picture pixel for pixel, leaving the CPU the
+game, the sound and the 2 player mode's second game. The engine records each frame's layers (sprites as the sprite
+hardware decodes them, tile and text RAM, the road line by line, the palette) and `gpu_xenos.cpp` replays them on
+the GPU: the road's background, the two tile layers, the road, each sprite with its shadows, the text, into a
+picture of palette indices kept from frame to frame as the software renderer's pixels are, then through the
+palette. Every screen mode and the split screen. Off by default until it has run on a console.
+
 Settings live in `config.xml` beside the `.xex`; the menu saves there, and high scores go beside it. A
 `dashboard.txt` beside `default.xex` holding a `.xex` path (for example `usb:\Aurora\Aurora.xex`) makes QUIT start
 it; otherwise QUIT returns to the default dashboard. If Aurora won't start from homebrew because it's unsigned, set
@@ -127,7 +142,8 @@ a console.
 
 - `big-endian`: the tests above, PC and qemu-ppc, and under sanitizers;
 - `xex`: xsdk and its toolchain (cached by the pin in `scripts/setup_xsdk.py`), then the packaged folder,
-  uploaded as the `cannonball-xbox360` artifact;
+  uploaded as the `cannonball-xbox360` artifact; then the GPU renderer's shaders as xost compiles them for the
+  console, run on its Xenos simulator against OpenGL's pixels (`tests/xenos_sim_check.py`);
 - `rom-parity`: only with the variable `OUTRUN_ROMS_REPO` (a **private** repository holding your ROM files or
   `outrun.zip`) and the secret `OUTRUN_ROMS_TOKEN` (Contents read on it): `cbrun` on both byte orders.
 

@@ -19,6 +19,11 @@ bool x360_video_begin(void);
 // arcade's 320x224; wider for the widescreen mode); stretch: fill the display's width instead.
 void x360_video_screen(const uint32_t *pixels, uint32_t width, uint32_t height, uint32_t stride, float aspect,
 	bool smooth, bool stretch);
+// The same for a screen the GPU drew (the GPU renderer's, gpu_xenos.hpp): a tiled TEXTURE_WIDTH x TEXTURE_HEIGHT
+// A8R8G8B8 texture (an XsdkTexture), its top left width x height. Sets the display target again first, as the
+// GPU renderer's passes left it on theirs.
+void x360_video_screen_texture(const void *texture, uint32_t width, uint32_t height, float aspect, bool smooth,
+	bool stretch);
 void x360_video_text(int32_t x, int32_t y, uint32_t scale, uint32_t argb, const char *utf8);
 // Ends the frame: shows it at the next vblank; the next frame starts on clear_argb.
 void x360_video_end(uint32_t clear_argb);

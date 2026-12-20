@@ -16,6 +16,7 @@
 #include "globals.hpp"
 #include "frontend/config.hpp"
 #include "engine/oroad.hpp"
+#include "gpu/gpu.hpp"
 
 #ifdef CANNONBALL_PORT
 #include "port/render.hpp"
@@ -172,6 +173,13 @@ void Video::prepare_frame()
     if (split)
         return;
 
+    // The GPU renderer (Enhancements): the layers recorded, for the frontend's GPU to draw
+    if (gpu::recorder.active())
+    {
+        gpu::recorder.record(enabled, -1);
+        return;
+    }
+
     if (!enabled)
     {
         // Fill with black pixels
@@ -201,8 +209,25 @@ void Video::draw_layers()
 
 void Video::render_frame()
 {
+    if (gpu::recorder.active())
+    {
+        const bool halve = config.video.hires != 0;
+        gpu::recorder.finish(split ? comp_w : config.s16_width, split ? comp_h : config.s16_height, split,
+                             split_layout == SPLIT_STACKED, halve ? config.s16_width >> 1 : config.s16_width,
+                             S16_HEIGHT);
+        return;
+    }
     renderer->draw_frame(split ? composite : pixels);
     renderer->finalize_frame();
+}
+
+const uint32_t* Video::palette_rgb() const
+{
+#ifdef CANNONBALL_PORT
+    return renderer->palette();
+#else
+    return NULL;
+#endif
 }
 
 bool Video::supports_window()
@@ -485,6 +510,13 @@ void Video::end_split()
 void Video::draw_view(int view)
 {
     if (!split) return;
+
+    // The GPU renderer: this game's layers, drawn and copied into the view by the GPU
+    if (gpu::recorder.active())
+    {
+        gpu::recorder.record(enabled, view);
+        return;
+    }
 
     if (!enabled)
     {
