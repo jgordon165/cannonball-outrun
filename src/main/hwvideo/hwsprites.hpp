@@ -35,6 +35,9 @@ public:
     void load(const State& s);
 
 private:
+    friend struct GpuAccess; // the GPU renderer reads the sprites as drawn (gpu/gpu.cpp)
+    uint32_t version;        // a count of init()s, for the GPU renderer's copy of the ROM
+
     // Clip values.
     uint16_t x1, x2;
 

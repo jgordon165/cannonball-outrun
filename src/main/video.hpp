@@ -118,6 +118,10 @@ public:
     int split_width() const  { return comp_w; }
     int split_height() const { return comp_h; }
 
+    // The renderer's palette (0x4000 colours: the shadows, the second bank), for the GPU renderer (gpu/gpu.hpp);
+    // NULL where the renderer keeps none (SDL)
+    const uint32_t* palette_rgb() const;
+
 private:
     // SDL Renderer
     RenderBase* renderer;

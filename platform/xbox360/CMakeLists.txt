@@ -40,8 +40,11 @@ target_include_directories(x360_engine PUBLIC "${main_cpp_base}")
 target_compile_definitions(x360_engine PUBLIC CANNONBALL_PORT CANNONBALL_NO_KEYBOARD)
 target_compile_options(x360_engine PRIVATE -w)
 
-set(FRONTEND_SOURCES main.cpp video_xenos.c)
-set(FRONTEND_SHADERS shaders/blit.vert shaders/blit.frag)
+set(FRONTEND_SOURCES main.cpp video_xenos.c gpu_xenos.cpp)
+# blit: the screen onto the display; gpu_*: the GPU renderer (gpu_xenos.cpp, src/main/gpu/gpu.hpp)
+set(FRONTEND_SHADERS shaders/blit.vert shaders/blit.frag shaders/gpu_quad.vert shaders/gpu_start.frag
+    shaders/gpu_tiles.frag shaders/gpu_text.frag shaders/gpu_road.frag shaders/gpu_sprite.frag shaders/gpu_view.frag
+    shaders/gpu_rgb.frag)
 
 # "default": the .xex the dashboard and Aurora start from a folder.
 add_executable(default ${FRONTEND_SOURCES})

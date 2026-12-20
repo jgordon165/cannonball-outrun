@@ -210,6 +210,21 @@ void x360_video_screen(const uint32_t *pixels, uint32_t width, uint32_t height, 
 	xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_STRIP, VERTICES);
 }
 
+void x360_video_screen_texture(const void *texture, uint32_t width, uint32_t height, float aspect, bool smooth,
+	bool stretch)
+{
+	xsdk_gpu_set_target(v.width, v.height);
+	if (!texture || !width || !height || width > TEXTURE_WIDTH || height > TEXTURE_HEIGHT)
+		return;
+	fit_quad(width, height, aspect, stretch);
+	xsdk_gpu_set_shaders(&v.vertex, &v.pixel);
+	xsdk_built_shader_set_literals(&blit_vert);
+	xsdk_built_shader_set_literals(&blit_frag);
+	xsdk_gpu_set_texture(BLIT_FRAG_SAMPLER_0_0, (const XsdkTexture *)texture, smooth ? &v.smooth : &v.sharp);
+	xsdk_gpu_set_vertices(0, xsdk_gpu_address(v.quad), QUAD_BYTES);
+	xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_STRIP, VERTICES);
+}
+
 void x360_video_text(int32_t x, int32_t y, uint32_t scale, uint32_t argb, const char *utf8)
 {
 	xsdk_text_draw(x, y, scale, argb, utf8);

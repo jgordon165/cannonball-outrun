@@ -76,7 +76,7 @@
  *
  *******************************************************************************************/
 
-hwtiles::hwtiles(void)
+hwtiles::hwtiles(void) : version(0)
 {
     for (int i = 0; i < 2; i++)
         tile_banks[i] = i;
@@ -111,6 +111,7 @@ void hwtiles::init(uint8_t* src_tiles, const bool hires)
             tiles[i] = val; // Store converted value
         }
         memcpy(tiles_backup, tiles, TILES_LENGTH * sizeof(uint32_t));
+        version++;
     }
     
     if (hires)
@@ -130,6 +131,7 @@ void hwtiles::init(uint8_t* src_tiles, const bool hires)
 // Patch Tileset with new data
 void hwtiles::patch_tiles(RomLoader* patch)
 {
+    version++;
     memcpy(tiles_backup, tiles, TILES_LENGTH * sizeof(uint32_t));
 
     for (uint32_t i = 0; i < patch->length;)
@@ -148,6 +150,7 @@ void hwtiles::patch_tiles(RomLoader* patch)
 
 void hwtiles::restore_tiles()
 {
+    version++;
     memcpy(tiles, tiles_backup, TILES_LENGTH * sizeof(uint32_t));
 }
 

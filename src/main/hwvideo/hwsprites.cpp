@@ -52,7 +52,7 @@
 // Enable for hardware pixel accuracy, where sprite shadowing delayed by 1 clock cycle (slower)
 #define PIXEL_ACCURACY 0 
 
-hwsprites::hwsprites()
+hwsprites::hwsprites() : version(0)
 {
 }
 
@@ -63,6 +63,7 @@ hwsprites::~hwsprites()
 void hwsprites::init(const uint8_t* src_sprites)
 {
     reset();
+    version++;
 
     if (src_sprites)
     {

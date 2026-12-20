@@ -44,6 +44,9 @@ set(src_hwvideo
     "${main_cpp_base}/hwvideo/hwroad.cpp"
     "${main_cpp_base}/hwvideo/hwsprites.cpp"
     "${main_cpp_base}/hwvideo/hwtiles.cpp"
+
+    "${main_cpp_base}/gpu/gpu.hpp"
+    "${main_cpp_base}/gpu/gpu.cpp"
     )
     
 set(src_hwaudio

@@ -37,6 +37,8 @@ public:
     bool supports_vsync()  { return true; }
 
     const uint32_t* frame() const { return screen_pixels; }
+    // The palette (with the shadow colours and the 2 player mode's second bank), for the GPU renderer
+    const uint32_t* palette() const { return rgb; }
     int width() const  { return src_width; }
     int height() const { return src_height; }
 

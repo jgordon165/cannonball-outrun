@@ -4,7 +4,8 @@
 //
 // Threads, by hardware thread (xsdk places a new thread on its creator's, so each moves itself; xsdk
 // docs/GUIDE.md, "Threads and where they run"):
-//   0  main: the engine (game logic, the sound chips, the software renderer), the GPU
+//   0  main: the engine (game logic, the sound chips, the software renderer), the GPU (and with
+//      Enhancements > GPU RENDERER on, the GPU renderer's passes in place of the software renderer, gpu_xenos.hpp)
 //   4  audio: feeding the kernel's driver, which calls back on hardware thread 4 too
 //
 // Pacing: one engine frame per vblank (config.xml's fps 2, the default: 60 fps), the display's swap interval
@@ -17,6 +18,7 @@
 //   hiscores*.xml     written by the game
 //   dashboard.txt     optional: the .xex QUIT goes to, e.g. usb:\Aurora\Aurora.xex
 #include "audio_queue.h"
+#include "gpu_xenos.hpp"
 #include "pad_map.h"
 #include "video_xenos.h"
 
@@ -44,6 +46,11 @@
 namespace {
 
 constexpr uint32_t kMainThread = 0;
+
+XenosBackend g_gpu;           // the GPU renderer's backend (Enhancements > GPU RENDERER)
+gpu::Renderer g_gpu_renderer;
+bool g_gpu_screen = false;    // the last screen shown came from it
+bool g_gpu_drawn = false;     // the frame recorded has been drawn
 constexpr uint32_t kAudioThread = 4;
 
 x360::AudioQueue g_audio_queue;
@@ -192,6 +199,10 @@ int main() {
         return 1;
     }
 
+    // The GPU renderer, offered in the menu where its shaders and textures load (before boot builds the menu)
+    if (g_gpu.open())
+        gpu::recorder.set_backend(&g_gpu);
+
     input.rumble_hook = rumble;
     input.rumble_supported = 1;
     input2.rumble_hook = rumble;
@@ -251,11 +262,25 @@ int main() {
                 input2.set_pad(false, buttons, axes);
             }
             if (!port::frame()) break; // the menu's QUIT
+            g_gpu_drawn = false;       // a new frame recorded, if the GPU renderer is on
             fps_frames++;
         }
 
         if (!x360_video_begin()) break;
-        if (g_screen)
+        if (gpu::recorder.active()) {
+            // A frame the engine recorded is drawn by the GPU; else the last one shown again
+            if (gpu::recorder.ready && !g_gpu_drawn) {
+                g_gpu.begin_frame();
+                g_gpu_renderer.render(g_gpu, gpu::recorder.frame);
+                g_gpu_drawn = true;
+                g_gpu_screen = true;
+            }
+            const gpu::Frame &f = gpu::recorder.frame;
+            if (g_gpu_screen)
+                x360_video_screen_texture(g_gpu.screen(), uint32_t(f.width), uint32_t(f.height),
+                                          screen_aspect(f.width, f.height), config.video.filtering != 0,
+                                          config.video.mode == video_settings_t::MODE_STRETCH);
+        } else if (g_screen)
             x360_video_screen(g_screen, uint32_t(g_screen_width), uint32_t(g_screen_height), uint32_t(g_screen_width),
                               screen_aspect(g_screen_width, g_screen_height), config.video.filtering != 0,
                               config.video.mode == video_settings_t::MODE_STRETCH);
@@ -279,6 +304,8 @@ int main() {
     rumble(1, 0.f);
     port::shutdown();
     g_audio_out.close();
+    gpu::recorder.set_backend(nullptr);
+    g_gpu.close();
     x360_video_close();
     const std::string dashboard = read_dashboard();
     if (!dashboard.empty()) {
